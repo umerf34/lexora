@@ -1,4 +1,4 @@
-Lexora dictionary. WordNet definitions, relations and examples selected and reformatted. IPA converted from CMU pronunciations. Hindi and Urdu glosses selected and reformatted from Langle, CC BY-SA 4.0 (including AI-generated and Wiktionary material). Adapted glossary data shared under CC BY-SA 4.0.
+Wordora dictionary. WordNet definitions, relations and examples selected and reformatted. IPA converted from CMU pronunciations. Hindi and Urdu glosses selected and reformatted from Langle, CC BY-SA 4.0 (including AI-generated and Wiktionary material). Adapted glossary data shared under CC BY-SA 4.0.
   1 This software and database is being provided to you, the LICENSEE, by  
   2 Princeton University under the following license.  By obtaining, using  
   3 and/or copying this software and database, you agree that you have  

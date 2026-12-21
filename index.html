@@ -2,18 +2,46 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Lexora · Vocabulary mastery</title>
-    <link rel="stylesheet" href="style.css" />
-    <script src="icons.js"></script>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Wordora · A world of words.</title>
+    <meta name="theme-color" content="#6366F1" />
+    <meta
+      name="description"
+      content="Discover. Learn. Remember. Express. Explore English words, hear them in context and practise at your own pace with Wordora."
+    />
+    <meta property="og:title" content="Wordora · A world of words." />
+    <meta
+      property="og:description"
+      content="Discover. Learn. Remember. Express. A personal English vocabulary library with flashcards and spaced review."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://umerf34.github.io/lexora/" />
+    <meta
+      property="og:image"
+      content="https://umerf34.github.io/lexora/share.png"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="./mark.svg" />
+    <link rel="apple-touch-icon" href="./192.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="preload" as="font" href="./inter.woff2" crossorigin />
+    <link rel="preload" fetchpriority="high" as="image" href="./lake.svg" />
+    <link rel="modulepreload" href="./icons.js" />
+    <link rel="modulepreload" href="./seed.js" />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./app.js"></script>
   </head>
   <body>
-    <aside></aside>
-    <div id="shade" onclick="toggleMenu()"></div>
+    <a href="#main" class="skip">Skip to content</a>
     <header></header>
-    <main><h2>Opening your word library…</h2></main>
-    <dialog></dialog>
-    <div id="toast" role="status"></div>
-    <script src="app.js"></script>
+    <main id="main" tabindex="-1">
+      <p role="status">Opening your word library…</p>
+      <noscript>Please enable JavaScript to study with Wordora.</noscript>
+    </main>
+    <dialog aria-labelledby="dialog-title"></dialog>
+    <div id="notice" role="status"></div>
   </body>
 </html>

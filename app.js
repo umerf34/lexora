@@ -1,1684 +1,1294 @@
-const $ = (x) => document.querySelector(x),
-  main = $('main'),
-  dlg = $('dialog'),
-  esc = (v) =>
-    String(v)
-      .replaceAll('&', '&amp;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;')
-      .replaceAll('"', '&quot;')
-      .replaceAll("'", '&#39;'),
-  cap = (w) => w.charAt(0).toUpperCase() + w.slice(1),
-  num = (x) => x.toLocaleString('en-US'),
-  uniq = (a) => [...new Set(a)],
-  shuffle = (a) => {
-    a = [...a];
-    for (let i = a.length - 1; i > 0; i--) {
-      let j = Math.floor(Math.random() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a;
-  };
-const day = (n = 0) => {
-    let d = new Date();
-    d.setDate(d.getDate() + n);
-    return d.toLocaleDateString('sv-SE');
-  },
-  fmt = (d) =>
-    new Date(d + 'T12:00').toLocaleDateString('en-GB', {
-      day: 'numeric',
-      month: 'short',
-    }),
-  I = (n, s = 20, fill = false) =>
-    '<svg aria-hidden="true" width="' +
-    s +
-    '" height="' +
-    s +
-    '" viewBox="0 0 24 24" stroke="currentColor" fill="' +
-    (fill ? 'currentColor' : 'none') +
-    '" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">' +
-    (icons[n] || icons.star) +
-    '</svg>',
-  B = (t, fn, cl = 'btn', ic = '', title = '') =>
-    `<button class="${cl}" onclick="${esc(fn)}" ${title ? 'title="' + esc(title) + '" aria-label="' + esc(title) + '"' : ''}>${ic ? I(ic, 19) : ''}${t}</button>`,
-  ib = (n, fn, title, on = false) =>
-    B(I(n, 20, on), fn, 'ico ' + (on ? 'green' : ''), '', title),
-  sel = (a, v, fn, t) =>
-    `<select aria-label="${t}" onchange="${fn}">${a
-      .map((o) => {
-        let [x, y] = Array.isArray(o) ? o : [o, o];
-        return (
-          '<option value="' +
-          esc(x) +
-          '" ' +
-          (x == v ? 'selected' : '') +
-          '>' +
-          esc(y) +
-          '</option>'
-        );
-      })
-      .join('')}</select>`,
-  track = (n) =>
-    '<div class="track"><div style="width:' +
-    Math.min(100, n) +
-    '%"></div></div>',
-  heading = (h, p = '', extra = '') =>
-    `<div class="between intro"><div><h1>${h}</h1>${p ? '<p>' + p + '</p>' : ''}</div>${extra}</div>`,
-  sec = (h, a = '') =>
-    '<div class="between sec"><h2>' + h + '</h2>' + a + '</div>',
-  pill = (t) => '<span class="pill">' + esc(t) + '</span>';
-const cats = {
-    daily: ['Daily Vocabulary', 'sun'],
-    syn: ['Synonyms', 'equal'],
-    ant: ['Antonyms', 'split'],
-    one: ['One Word Substitution', 'whole-word'],
-    idiom: ['Idioms & Phrases', 'message-circle'],
-    phrasal: ['Phrasal Verbs', 'layers'],
-    root: ['Root Words', 'brain'],
-    affix: ['Prefixes & Suffixes', 'text'],
-    sound: ['Homonyms, Homophones & Homographs', 'ear'],
-    confused: ['Commonly Confused Words', 'shuffle'],
-    foreign: ['Foreign Expressions', 'languages'],
-    editorial: ['Editorial Vocabulary', 'newspaper'],
-    bank: ['Banking & Finance', 'landmark'],
-    spell: ['Frequently Misspelled Words', 'spell-check'],
-    coll: ['Collocations', 'link'],
-    context: ['Contextual Vocabulary', 'book-open-text'],
-    focus: ['Exam Essentials', 'graduation-cap'],
-    exam: ['Past Exam Words', 'graduation-cap'],
-    advanced: ['Advanced English', 'award'],
-    core: ['Guided Cards', 'sparkles'],
-  },
-  exams = [
-    'All exams',
-    'IBPS PO',
-    'IBPS Clerk',
-    'SBI PO',
-    'SBI Clerk',
-    'RBI',
-    'RRB',
-    'SSC CGL',
-    'SSC CHSL',
-    'UPSC',
-  ],
-  levels = ['All levels', 'Easy', 'Intermediate', 'Advanced'],
-  states = [
-    'All statuses',
-    'New',
-    'Learning',
-    'Needs Revision',
-    'Difficult',
-    'Mastered',
-  ],
-  nav = [
-    ['Dashboard', 'layout-dashboard'],
-    ['Word Library', 'library'],
-    ['Flashcards', 'layers'],
-    ['Practice', 'list-checks'],
-    ['Revision', 'refresh-cw'],
-    ['Editorials', 'newspaper'],
-    ['Saved Words', 'bookmark'],
-    ['My Progress', 'chart-no-axes-column'],
-    ['Audio Learning', 'headphones'],
-  ];
-let P = {
-    words: {},
-    logs: {},
-    lists: [],
-    history: [],
-    xp: 0,
-    goal: 10,
-    rate: 1,
-    accent: 'GB',
-    lang: 'English',
-    exam: 0,
-    name: 'Learner',
-    ...JSON.parse(localStorage.lexora || '{}'),
-  },
-  D = [],
-  pool = [],
-  daily = [],
-  page = 0,
-  filter = {},
-  deck = [],
-  index = 0,
-  face = true,
-  auto = false,
-  timer,
-  timeout,
-  toastid,
-  utter,
+import { highlights, seed, picks } from './seed.js';
+let ready = false,
+  pending = null;
+import {
+  $,
+  main,
+  dlg,
+  esc,
+  cap,
+  num,
+  shuffle,
+  I,
+  fmt,
+  button as B,
+  icon as ic,
+  select,
+  title,
+  countBar,
+  blank,
+} from './ui.js';
+import {
+  day,
+  status,
+  load,
+  key,
+  parse,
+  fresh,
+  record,
+  dueWords,
+} from './learning.js';
+import { topics, levels, catalog, search, indexAsync } from './catalog.js';
+import { question, modes, candidates } from './questions.js';
+import { speak, stop } from './speech.js';
+import { articles } from './reading.js';
+
+const nav = [
+  ['Home', 'house'],
+  ['Explore', 'compass'],
+  ['Learn', 'book-open'],
+  ['Practice', 'dumbbell'],
+  ['My Words', 'bookmark'],
+];
+const route = (i) => nav[i][0].toLowerCase().replace(' ', '-');
+let p,
+  words,
+  map,
+  sets,
+  groups,
+  session,
   quiz,
-  session = '',
-  shown = 36,
-  focusMode = false;
+  shown = 24,
+  filter = {},
+  results = [],
+  active,
+  toastTimer,
+  blocked = false,
+  playing = false,
+  restore,
+  sourcePage;
+const stat = (o) => p.words[o.id] || {},
+  edit = (o) => (p.words[o.id] ??= {}),
+  by = (w) => map.get(w),
+  idx = (o) => o.index;
+const page = () => location.hash.slice(1) || 'home';
+const today = () =>
+  p.logs[day()] || { learn: 0, events: 0, tries: 0, right: 0 };
+const learned = () => Object.values(p.words).filter((x) => x.learn).length;
+const due = () => dueWords(words, p);
+const week = () => Array.from({ length: 7 }, (_, i) => day(i - 6));
+function streak() {
+  let k = today().events ? 0 : 1,
+    n = 0;
+  while (p.logs[day(-k++)]?.events) n++;
+  return n;
+}
+function notify(msg) {
+  $('#notice').textContent = msg;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ($('#notice').textContent = ''), 4000);
+}
 function save() {
+  if (blocked) {
+    notify('Storage unavailable. Export your data to keep this session.');
+    return;
+  }
   try {
-    localStorage.lexora = JSON.stringify(P);
+    localStorage.setItem(key, JSON.stringify(p));
   } catch {
-    toast('Storage is full. Progress may not persist.');
+    notify('Could not save. Export your progress from Settings.');
   }
 }
-function toast(t) {
-  $('#toast').textContent = t;
-  clearTimeout(toastid);
-  toastid = setTimeout(() => ($('#toast').textContent = ''), 3000);
+function go(path) {
+  if (page() === path) {
+    if (path === 'learn' && !session) learn();
+    else render();
+  } else location.hash = path;
 }
-function modal(h, html) {
-  dlg.innerHTML =
-    '<div class="between"><h2>' +
-    h +
-    '</h2>' +
-    ib('x', 'dlg.close()', 'Close') +
-    '</div><hr>' +
-    html;
-  dlg.showModal();
+function modal(label, body) {
+  dlg.innerHTML = `<div class="between"><h2 id="dialog-title">${label}</h2>${ic('close', 'x', 'Close')}</div>${body}<div id="dialog-status" role="status"></div>`;
+  if (!dlg.open) dlg.showModal();
+  dlg.scrollTop = 0;
+  dlg.querySelector('button')?.focus();
 }
-const stat = (o) => P.words['#' + o.w] || {},
-  has = (o, c) => o.c.includes(c),
-  state = (o) => {
-    let t = stat(o);
-    return t.weak
-      ? 'Difficult'
-      : t.due <= day()
-        ? 'Needs Revision'
-        : t.n >= 4
-          ? 'Mastered'
-          : t.n
-            ? 'Learning'
-            : 'New';
-  },
-  due = (o) => stat(o).due <= day(),
-  learned = (o) => !!stat(o).learn,
-  master = (o) => state(o) == 'Mastered',
-  count = (f) => D.filter(f).length,
-  log = () => (P.logs[day()] ??= { learn: 0, right: 0, tries: 0, events: 0 }),
-  accuracy = (t) =>
-    t.tries ? Math.round((100 * t.right) / t.tries) + '%' : '—',
-  streak = () => {
-    let i = log().events ? 0 : 1,
-      n = 0;
-    while (P.logs[day(-i++)]?.events) n++;
-    return n;
-  },
-  total = () =>
-    Object.values(P.logs).reduce(
-      (a, b) => ({ right: a.right + b.right, tries: a.tries + b.tries }),
-      { right: 0, tries: 0 },
-    ),
-  lv = () => 1 + Math.floor(P.xp / 100);
-function edit(o) {
-  return (P.words['#' + o.w] ??= {});
-}
-function record(o, ok, test = false, easy = false) {
-  let t = edit(o),
-    l = log();
-  l.events++;
-  if (test) {
-    l.tries++;
-    t.tries = (t.tries || 0) + 1;
-    if (ok) {
-      t.right = (t.right || 0) + 1;
-      l.right++;
-      P.xp += 5;
-    }
-  }
-  if (ok) {
-    if (!t.learn) {
-      t.learn = day();
-      l.learn++;
-      P.xp += 10;
-    } else if (t.due <= day()) P.xp += 3;
-    if (!t.n || t.due <= day()) t.n = Math.min(5, (t.n || 0) + (easy ? 2 : 1));
-    t.weak = false;
-    t.due = day([0, 1, 3, 7, 15, 30][t.n]);
-  } else {
-    t.n = 0;
-    t.weak = true;
-    t.due = day();
-  }
-  save();
-  chromeUI();
-}
-function relevant(o, x) {
-  return (
-    !+x ||
-    has(o, 'core') ||
-    (x <= 6
-      ? has(o, 'bank') ||
-        has(o, 'editorial') ||
-        {
-          1: ['context', 'coll'],
-          2: ['spell', 'confused', 'context'],
-          3: ['advanced', 'context', 'idiom'],
-          4: ['phrasal', 'coll', 'context'],
-          5: ['advanced', 'foreign'],
-          6: ['one', 'spell', 'context'],
-        }[x].some((k) => has(o, k) && (![2, 4, 6].includes(+x) || o.d < 3))
-      : x <= 8
-        ? o.c.some((c) =>
-            [
-              'spell',
-              'one',
-              'idiom',
-              'phrasal',
-              'exam',
-              'confused',
-              'ant',
-            ].includes(c),
-          ) &&
-          (x == 7 || o.d < 3)
-        : o.c.some((c) =>
-            ['advanced', 'editorial', 'foreign', 'root', 'context'].includes(c),
-          ))
-  );
-}
-function getDaily() {
-  let key = day();
-  if (P.date !== key || !P.daily?.length) {
-    let fresh = !P.date,
-      offset = fresh ? 0 : ((P.offset || 0) + 1) % 20;
-    P.offset = offset;
-    P.date = key;
-    let a = pool.filter((o) => relevant(o, P.exam) && !learned(o));
-    P.daily = uniq([
-      ...D.slice(offset, 20)
-        .concat(D.slice(0, offset))
-        .filter((o) => !learned(o))
-        .slice(0, P.exam ? 3 : 20),
-      ...shuffle(
-        a.filter((o) => has(o, 'focus') && o.h && o.u && o.e.length >= 2),
-      ),
-      ...shuffle(a.filter((o) => o.h && o.u && o.e.length >= 2)),
-      ...shuffle(a),
-      ...shuffle(pool),
-    ])
-      .slice(0, 50)
-      .map((o) => o.w);
-    save();
-  }
-  daily = P.daily
-    .map((w) => D.find((o) => o.w === w))
-    .filter(Boolean)
-    .slice(0, P.goal);
-}
-function toggleMenu() {
-  document.body.classList.toggle('open');
-}
-function chromeUI() {
-  document.body.classList.toggle('dark', !!P.dark);
-  document.body.classList.toggle('focus', focusMode);
-  $('aside').innerHTML =
-    `<button class="logo" onclick="go(0)"><svg width="37" height="40" viewBox="0 0 40 40"><path fill="#0aae89" d="M3 6Q11 6 18 12V33Q11 27 3 27Z"/><path fill="#007c68" d="M21 12Q29 6 37 6V27Q29 27 21 33Z"/><path fill="#50c6a7" d="M20 10Q18 2 30 1Q29 8 20 10"/><path d="M2 31Q11 31 19.5 36Q29 31 38 31" fill="none" stroke="#008775" stroke-width="2.7" stroke-linecap="round"/></svg>Lexora</button>` +
-    nav
-      .map(
-        ([n, i], k) =>
-          (k == 5
-            ? '<div class="group">PERSONAL</div>'
-            : k == 0
-              ? '<div class="group" style="margin-top:0">LEARNING</div>'
-              : '') +
-          B(n, 'go(' + k + ')', 'nav ' + (page == k ? 'active' : ''), i),
-      )
-      .join('') +
-    `<div class="grow"></div><button class="level" onclick="go(7)"><div class="row green small">${I('award')}Level ${lv()}</div>${track(P.xp % 100)}<small class="tiny">${100 - (P.xp % 100)} XP to next level</small></button>` +
-    B('Settings', 'settings()', 'nav', 'settings');
+function shell() {
+  document.body.classList.toggle('dark', !!p.dark);
+  $('meta[name="theme-color"]').content = p.dark ? '#0F172A' : '#6366F1';
   $('header').innerHTML =
-    B('', 'toggleMenu()', 'mobile', 'menu', 'Open menu') +
-    `<label class="row search">${I('search')}<input id="query" type="search" autocomplete="off" placeholder="Search words, meanings, roots..." aria-label="Search vocabulary" value="${esc(filter.q || '')}" oninput="doSearch(this.value)"><kbd>/</kbd></label><div class="grow hide"></div><button class="small hide" onclick="go(7)"><span style="color:#fa8138">${I('flame', 21, true)}</span>${streak()} day${streak() == 1 ? '' : 's'}</button><button class="small hide" onclick="go(7)"><span style="color:#f2ad1b">${I('zap', 20, true)}</span>${num(P.xp)} XP</button><div class="divider hide"></div>` +
-    ib(P.dark ? 'sun' : 'moon', 'theme()', 'Switch theme') +
-    B(
-      esc(P.name.trim().split(/\s+/).slice(0,2).map(x=>x.charAt(0)).join('').toUpperCase()),
-      'settings()',
-      'avatar',
-      '',
-      'Profile & settings',
-    );
+    `<div class="bar"><a class="logo" href="#home"><img src="mark.svg" alt="" width="39" height="39">Wordora</a>
+ <nav aria-label="Primary">${nav.map(([name, i], k) => `<a href="#${route(k)}" ${page() === route(k) ? 'aria-current="page"' : ''}>${I(i)}${name}</a>`).join('')}</nav>
+ <div class="row tools">${ic('go:progress', 'chart-no-axes-column', 'Your progress')}${ic('theme', p.dark ? 'sun' : 'moon', p.dark ? 'Light mode' : 'Dark mode')}${ic('settings', 'settings', 'Settings')}${B(esc(p.name.trim()[0]?.toUpperCase() || 'W'), 'settings', '', 'avatar', 'Profile')}</div></div>`;
 }
-function settings() {
-  modal(
-    'Settings',
-    `<div class="stack"><label>Display name<input class="input" id="username" maxlength="30" value="${esc(P.name)}" onchange="P.name=this.value.trim()||'Learner';save();chromeUI();if(!page)home()"></label>${[
-      ['Daily goal', 'goal', [10, 20, 50].map((x) => [x, x + ' words'])],
-      ['Exam focus', 'exam', exams.map((x, i) => [i, x])],
-      ['Translations', 'lang', ['English', 'Hindi', 'Urdu']],
-      [
-        'English voice',
-        'accent',
-        [
-          ['GB', 'British'],
-          ['US', 'American'],
-        ],
-      ],
-      [
-        'Audio speed',
-        'rate',
-        [
-          [0.7, 'Slow'],
-          [1, 'Normal'],
-          [1.3, 'Fast'],
-        ],
-      ],
-    ]
-      .map(
-        ([t, k, a]) =>
-          '<label class="between">' +
-          t +
-          sel(a, P[k], "pref('" + k + "',this.value)", t) +
-          '</label>',
-      )
-      .join(
-        '',
-      )}<small>Exam focus selects suggested topics. Progress is saved in this browser. Voices depend on your device. IPA guides include broad US sound transcriptions without stress.</small><a class="small" href="credits.txt" target="_blank">Dictionary sources and licences</a>${B('Done', 'dlg.close()', 'btn primary')}</div>`,
+
+function render() {
+  if (!ready && page() !== 'home') {
+    shell();
+    main.innerHTML = '<p role="status">Opening your library…</p>';
+    return;
+  }
+  if (dlg.open) dlg.close();
+  stop();
+  playing = false;
+  document.body.classList.remove('focus');
+  shell();
+  let path = page();
+  document.title =
+    'Wordora · ' +
+    (path === 'home' ? 'A world of words.' : cap(path.replace('-', ' ')));
+  if (path !== sourcePage) {
+    filter = {};
+    shown = 24;
+  }
+  sourcePage = path;
+  const screens = {
+    home,
+    explore: library,
+    'my-words': library,
+    learn,
+    practice,
+    progress,
+    reading,
+  };
+  if (!Object.hasOwn(screens, path)) {
+    go('home');
+    return;
+  }
+  if (path === 'learn' && session) flash();
+  else if (path === 'practice' && quiz) draw();
+  else screens[path]();
+  main.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+}
+function section(h, link = '', action = '') {
+  return `<div class="between section"><h2>${h}</h2>${link ? B(link + I('arrow-right', 16), action, '', 'link') : ''}</div>`;
+}
+const nextIcon = I('chevron-right', 18);
+function tile(h, p, action, icon, n, art = '') {
+  return B(
+    `${art ? '<img class="art" src="' + art + '.svg" alt="">' : '<span class="paint c' + (n % 6) + '">' + I(icon, 24) + '</span>'}<span class="stretch"><strong>${h}</strong><small>${p}</small></span>${nextIcon}`,
+    action,
+    '',
+    'box tile',
   );
 }
-function pref(k, v) {
-  P[k] = ['rate', 'goal', 'exam'].includes(k) ? +v : v;
-  if (k == 'exam') P.date = '';
-  save();
-  getDaily();
-  if (!page) home();
-  if (page == 2 || page == 8) card();
-  if (page == 1) {
-    filter.exam = P.exam;
-    library();
-  }
-}
-function theme() {
-  P.dark = !P.dark;
-  save();
-  chromeUI();
-}
-function stop() {
-  auto = false;
-  clearTimeout(timeout);
-  if (utter) utter.onend = null;
-  window.speechSynthesis?.cancel();
-}
-function go(k, arg = '') {
-  stop();
-  if (k == 2 || k == 8) getDaily();
-  clearInterval(timer);
-  document.body.classList.remove('open');
-  focusMode = false;
-  page = k;
-  filter = { c: arg, exam: k == 1 && !arg ? P.exam : 0 };
-  shown = 36;
-  chromeUI();
-  scrollTo(0, 0);
-  [
-    home,
-    library,
-    () => study(daily, 'Flashcards', false),
-    practice,
-    revision,
-    editorial,
-    saved,
-    progress,
-    () => study(daily, 'Audio learning', true),
-  ][k]();
-}
-const palette = [
-    ['#087e6a', '#dff6ee'],
-    ['#7555d6', '#eee9ff'],
-    ['#c66b20', '#fff0dc'],
-    ['#3174ce', '#e5f0ff'],
-    ['#c04c76', '#ffe6ef'],
-  ],
-  tint = (k) => '--d:' + palette[k % 5][0] + ';--b:' + palette[k % 5][1],
-  sw = (n, k) =>
-    '<span class="swatch" style="' + tint(k) + '">' + I(n, 24) + '</span>',
-  speakBtn = (o, k = 'w', j = 0) =>
-    ib(
-      'volume-2',
-      `say(${o.id},'${k}',${j})`,
-      'Listen to ' +
-        (k == 'w'
-          ? o.w
-          : {
-              e: 'example ' + (j + 1),
-              g: 'definition',
-              u: 'Urdu meaning',
-              h: 'Hindi meaning',
-            }[k]),
-    ),
-  mark = (o, k = 'bm') =>
-    ib(
-      k == 'bm' ? 'bookmark' : 'heart',
-      `toggle(${o.id},'${k}',this)`,
-      k == 'bm' ? 'Bookmark' : 'Favourite',
-      stat(o)[k],
-    );
-function toggle(i, k, b) {
-  let t = edit(D[i]);
-  t[k] = !t[k];
-  save();
-  b.innerHTML = I(k == 'bm' ? 'bookmark' : 'heart', 20, t[k]);
-  b.classList.toggle('green', t[k]);
-  toast(t[k] ? 'Saved to your collection' : 'Removed from collection');
-}
-function art(k) {
-  return `<svg class="art" viewBox="0 0 88 84"><defs><linearGradient id="g${k}" x2=".8" y2="1"><stop stop-color="${['#65d9b5', '#b79aff', '#ffbd68'][k]}"/><stop offset="1" stop-color="${['#00957a', '#7652de', '#ef752e'][k]}"/></linearGradient></defs><ellipse cx="44" cy="74" rx="29" ry="5" fill="var(--d)" opacity=".13"/><path fill="var(--d)" d="M10 14l2 6 6 2-6 2-2 6-2-6-6-2 6-2M75 4l2 6 6 2-6 2-2 6-2-6-6-2 6-2"/>${[`<rect x="16" y="16" width="43" height="55" rx="6" fill="#118975" transform="rotate(-17 37 43)"/><rect x="22" y="13" width="43" height="56" rx="6" fill="#98e8d1"/><g transform="rotate(12 47 44)"><rect x="28" y="15" width="43" height="56" rx="6" fill="url(#g0)" stroke="white" stroke-width="2"/><text x="49" y="52" font-family="Georgia" font-weight="bold" font-size="32" text-anchor="middle" fill="white">A</text></g>`, `<g transform="rotate(13 44 45)"><rect x="37" y="5" width="14" height="14" rx="3" fill="#7755cc"/><rect x="32" y="4" width="24" height="7" rx="3" fill="#9879ef"/><circle cx="44" cy="45" r="30" fill="#6e4fc7"/><circle cx="44" cy="43" r="29" fill="url(#g1)"/><circle cx="44" cy="43" r="22" fill="#faf8ff"/><path d="M44 23V43L61 54A20 20 0 0 0 44 23" fill="#d4c6ff"/><path d="M44 43L53 29" stroke="#744adb" stroke-width="4" stroke-linecap="round"/><circle cx="44" cy="43" r="4" fill="#6639cd"/></g>`, `<path d="M15 54V40a29 29 0 1 1 58 0V54" fill="none" stroke="#e8762d" stroke-width="9"/><path d="M15 49V39a29 29 0 1 1 58 0V49" fill="none" stroke="#ffb157" stroke-width="7"/><g fill="url(#g2)"><rect x="10" y="40" width="21" height="31" rx="9"/><rect x="57" y="40" width="21" height="31" rx="9"/></g><path d="M28 44V67M60 44V67" stroke="#c66228" stroke-width="7" stroke-linecap="round"/><path stroke="#f19543" stroke-width="3" stroke-linecap="round" d="M38 43v9m6-16v23m6-17v11"/>`][k]}</svg>`;
-}
-function home() {
-  getDaily();
-  let o = daily[0] || D[0],
-    n = log().learn,
-    pc = Math.min(100, Math.floor((100 * n) / P.goal));
-  main.innerHTML = `<div class="wrap">${heading((P.name === 'Learner' ? 'Welcome to Lexora' : 'Welcome back, ' + esc(P.name)) + '! <span style="font-size:.88em">👋</span>', 'Ready to build your vocabulary today?', `<span class="row small muted date">${I('calendar-days', 18)}${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</span>`)}
-<div class="duo"><section class="hero card"><div class="label row">${I('target', 19)}Daily challenge</div><h2>${pc == 100 ? 'Goal complete!' : 'Learn ' + P.goal + ' new words'}</h2><div class="progress" style="width:49%"><div class="between small"><button onclick="settings()">${n} of ${P.goal} words ${I('pencil', 14)}</button><b>${pc}%</b></div>${track(pc)}</div>${B(pc == 100 ? 'Review words' : n ? 'Continue learning' : 'Start learning', 'challenge()', 'btn primary', 'book-open')}</section>
-<section class="card daily"><div class="between"><div class="row label">${I('sparkles', 19)}Word of the day</div>${mark(o)}</div><div class="row">${B(esc(cap(o.w)), 'say(' + o.id + ')', 'word')}<span class="pill" style="padding:0;border-radius:50%">${speakBtn(o)}</span></div><div class="row small muted">${o.i ? '/' + o.i + '/' : ''} ${pill(o.p)}</div><p>${esc(cap(o.g))}</p><div class="foot">${B('Explore word ' + I('chevron-right', 16), 'openWord(' + o.id + ')', 'link')}</div></section></div>
-<div class="stats card">${[
-    ['book-open', count(learned), 'Words learned'],
-    ['trophy', count(master), 'Mastered'],
-    ['refresh-cw', count(due), 'Due for review'],
-    ['target', accuracy(total()), 'Quiz accuracy'],
-  ]
-    .map(([i, v, l], j) =>
-      B(
-        sw(i, [0, 1, 2, 3][j]) +
-          '<div><strong>' +
-          num(v) +
-          '</strong><small>' +
-          l +
-          '</small></div>',
-        j == 2 ? 'go(4)' : 'go(7)',
-        'stat',
-      ),
-    )
-    .join('')}</div>
-${sec('Quick practice', B('View all ' + I('chevron-right', 16), 'go(3)', 'link'))}<div class="grid quickGrid">${[
-    ['Flashcards', 'Study at your pace', 'go(2)'],
-    ['Rapid fire', '60-second quiz', "start('Rapid fire')"],
-    ['Audio learning', 'Listen and learn', 'go(8)'],
-  ]
-    .map(
-      ([h, p, f], j) =>
-        `<button class="quick card" style="${tint(j)}" onclick="${f}">${art(j)}<div class="grow"><h3>${h}</h3><small>${p}</small></div>${I('chevron-right', 17)}</button>`,
-    )
-    .join('')}</div>
-${sec('Explore categories', B('View all ' + I('chevron-right', 16), 'go(1)', 'link'))}${categoryTiles(['syn', 'ant', 'one', 'idiom', 'phrasal', 'bank'])}</div>`;
-}
-function challenge() {
-  let a = daily.filter((o) => !learned(o));
-  study(a.length ? a : daily, 'Daily challenge');
-}
-function tile(h, p, fn, i, k) {
-  return `<button class="tile card" style="${tint(k)}" onclick="${esc(fn)}">${sw(i, k)}<div class="grow"><h3>${esc(h)}</h3><small>${esc(p)}</small></div>${I('chevron-right', 16)}</button>`;
-}
-function categoryTiles(a = Object.keys(cats)) {
+function topicCards(indices) {
   return (
-    '<div class="grid">' +
-    a
-      .map((k, i) =>
+    '<div class="topics">' +
+    indices
+      .map((i) =>
         tile(
-          cats[k][0],
-          num(k == 'daily' ? daily.length : count((o) => has(o, k))) +
-            ' entries',
-          k == 'editorial' ? 'go(5)' : "go(1,'" + k + "')",
-          cats[k][1],
-          [3, 4, 1, 2, 0][i % 5],
+          topics[i][0],
+          num(sets[i].length) + ' entries',
+          'topic:' + i,
+          topics[i][1],
+          i,
         ),
       )
       .join('') +
     '</div>'
   );
 }
-let results = [],
-  returnTo = 0;
-function doSearch(v) {
-  if (page != 1) {
-    go(1);
-    filter.exam = 0;
-    $('#query').value = v;
-    $('#query').focus();
+const bookmark = (o) =>
+  ic(
+    'save:' + idx(o),
+    'bookmark',
+    stat(o).bm ? 'Remove bookmark' : 'Bookmark',
+    stat(o).bm ? 'marked' : '',
+  );
+const sound = (o) => ic('sound:' + idx(o), 'volume-2', 'Hear ' + o.w, 'sound');
+function summary() {
+  const n = learned(),
+    master = Object.values(p.words).filter(
+      (t) => status(t) === 'Mastered',
+    ).length;
+  return `<div class="box summary">${[
+    ['book-open', num(n), 'Words learned'],
+    ['trophy', num(master), 'Mastered'],
+    [
+      'bookmark',
+      num(Object.values(p.words).filter((t) => t.bm).length),
+      'Bookmarks',
+    ],
+    [
+      'calendar-days',
+      num(Object.values(p.logs).filter((l) => l.events).length),
+      'Active days',
+    ],
+  ]
+    .map(
+      ([i, x, y], j) =>
+        `<div class="row"><span class="paint c${j}">${I(i, 22)}</span><span><strong>${x}</strong><small>${y}</small></span></div>`,
+    )
+    .join('')}</div>`;
+}
+function dailyWord() {
+  if (!p.start) {
+    p.start = day();
+    save();
   }
-  filter.q = v;
-  shown = 36;
-  library();
+  const d =
+    Math.max(
+      0,
+      Math.round((Date.parse(day()) - Date.parse(p.start)) / 86400000),
+    ) || 0;
+  const dailyPool = sets[19].filter(
+    (o) => o.i && o.w.length < 14 && o.g.length <= 68 && o.e.length >= 2,
+  );
+  return by(highlights[d]) || dailyPool[d % dailyPool.length] || by('luminous');
 }
-function filt(k, v) {
-  filter[k] = v;
-  shown = 36;
-  library();
+function home() {
+  let o = dailyWord(),
+    n = today().learn,
+    total = p.goal,
+    goal = n >= total,
+    dt = day(),
+    waiting = Object.values(p.words).filter((t) => t.due <= dt).length,
+    h = new Date().getHours(),
+    g = h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening';
+  const recommended = sets
+    .slice(0, 7)
+    .map((s, i) => ({
+      i,
+      score: s.filter((o) => stat(o).bm || stat(o).learn).length / s.length,
+    }))
+    .sort((a, b) =>
+      (a.score === 1 ? -1 : a.score) < (b.score === 1 ? -1 : b.score)
+        ? 1
+        : b.score === a.score
+          ? 0
+          : -1,
+    )
+    .slice(0, 4)
+    .map((t) => t.i);
+  main.innerHTML = `<div class="between greeting"><h1>Good ${g}${p.name ? ', ' + esc(p.name) : ''}! <span class="sun">${I(g === 'evening' ? 'moon' : 'sun', 30)}</span></h1><span class="date row">${I('calendar-days', 18)}${new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</span></div>
+ <div class="duo"><article class="box feature">
+ <div class="between"><div class="eyebrow row">${I('sparkles', 18)} Word of the day</div>${bookmark(o)}</div>
+ <div class="row term">${B(esc(cap(o.w)), 'word:' + idx(o), '', 'serif')}${sound(o)}</div>
+ <div class="row pronunciation">${o.i ? '/' + esc(o.i) + '/　· ' : ''}<i>${o.p}</i></div>
+ <p>${esc(cap(o.g))}${/[.!?]$/.test(o.g) ? '' : '.'}</p>
+ ${B('Explore word ' + I('arrow-right', 17), 'word:' + idx(o), '', 'featureBtn')}</article>
+ <section class="box today"><div class="between"><h2>Today’s progress</h2>${ic('goal', 'pencil', 'Edit daily goal')}</div>
+ <div class="row measures"><div class="ring" style="--value:${Math.min(100, (n / total) * 100)}%"><div><b>${n}<span> / ${total}</span></b><small>Daily goal</small></div></div>
+ <div class="metrics">${B(I('book-open', 18) + ' Learned today <b>' + n + '</b>', 'go:progress')}${B(I('refresh-cw', 18) + ' Due for review <b>' + waiting + '</b>', 'review')}${B(I('flame', 19) + ' Day streak <b>' + streak() + '</b>', 'go:progress')}</div></div>
+ ${B((p.session?.length ? 'Continue learning' : goal ? 'Keep learning' : 'Start learning') + I('arrow-right', 18), 'resume', '', 'primary wide')}</section></div>
+ ${section('Quick practice', 'All activities', 'go:practice')}<div class="three">
+ ${tile('Flashcards', 'Recall at your pace', 'resume', '', 0, 'cards')}${tile('Quick quiz', 'Five quick questions', 'quick', '', 1, 'puzzle')}${tile('Smart review', waiting ? waiting + ' due today' : 'Revisit tricky words', 'review', '', 2, 'clock')}</div>
+ ${section('Recommended topics', 'Explore all', 'go:explore')}${topicCards(recommended)}
+ ${section('Your journey', 'View progress', 'go:progress')}${summary()}<footer>A world of words. <span>Discover. Learn. Remember. Express.</span></footer>`;
 }
+const choices = (list, start = 0) => list.map((x, i) => [i + start, x]);
 function library() {
-  let {
-    q = '',
-    c = '',
-    exam = 0,
-    d = 0,
-    s = 0,
-    a = '',
-    order = '',
-    rich = '',
-  } = filter;
-  q = q.trim().toLowerCase();
-  let opts = (k, ar, v, t) => sel(ar, v, "filt('" + k + "',this.value)", t),
-    searching = q || c || +exam || +d || +s || a || order || rich;
-  results = (c == 'daily' ? daily : D).filter(
-    (o) =>
-      (!c || c == 'daily' || has(o, c)) &&
-      relevant(o, exam) &&
-      (!+d || o.d == d) &&
-      (!+s || state(o) == states[s]) &&
-      (!a || o.w.startsWith(a)) &&
-      (!rich || (rich == 'bi' ? o.h && o.u : o.e.length >= 2)) &&
-      (!q || o.search.includes(q)),
-  );
-  if (q) results.sort((x, y) => rank(x) - rank(y));
-  function rank(o) {
-    return o.w == q ? -2 : o.w.startsWith(q) ? -1 : o.w.includes(q) ? 0 : 1;
-  }
-  if (order)
-    results.sort((x, y) => x.w.localeCompare(y.w) * (order == 'A–Z' ? 1 : -1));
+  const mine = page() === 'my-words';
   main.innerHTML =
-    '<div class="wrap">' +
-    heading(
-      c ? cats[c][0] : 'Word library',
-      num(results.length) +
-        ' entries · Select a word to listen, or open its card.',
+    title(
+      mine ? 'My Words' : 'Explore',
+      mine
+        ? 'Keep favourite words together and revisit them anytime.'
+        : num(words.length) + ' words and expressions to discover.',
+      mine
+        ? B('New collection', 'new', 'plus', 'primary')
+        : B('Reading room', 'go:reading', 'newspaper', 'outline'),
     ) +
-    '<div class="tools filters">' +
-    opts(
-      'c',
-      [
-        ['', 'All categories'],
-        ...Object.entries(cats).map(([k, v]) => [k, v[0]]),
-      ],
-      c,
-      'Category',
-    ) +
-    '</div></div>';
-  let bar = $('.filters');
-  bar.innerHTML +=
-    [exams, levels, states]
-      .map((ar, j) =>
-        opts(
-          ['exam', 'd', 's'][j],
-          ar.map((x, i) => [i, x]),
-          [exam, d, s][j],
-          ar[0],
-        ),
-      )
-      .join('') +
-    opts(
-      'a',
-      [
-        ['', 'Any letter'],
-        ...'abcdefghijklmnopqrstuvwxyz'
-          .split('')
-          .map((x) => [x, x.toUpperCase()]),
-      ],
-      a,
-      'Alphabet',
-    ) +
-    opts('order', [['', 'Recommended'], 'A–Z', 'Z–A'], order, 'Sort') +
-    opts(
-      'rich',
-      [
-        ['', 'Any coverage'],
-        ['bi', 'Hindi & Urdu'],
-        ['ex', '2+ examples'],
-      ],
-      rich,
-      'Coverage',
-    ) +
-    B('Clear', 'go(1);filt("exam",0)', 'link');
-  bar.insertAdjacentHTML(
-    'afterend',
-    (results.length
-      ? '<div class="tools pad">' +
-        B('Study cards', "study(results,'Library')", 'btn primary', 'layers') +
-        B(
-          'Random practice',
-          "study(shuffle(results).slice(0,20),'Random practice',false)",
-          'btn',
-          'shuffle',
-        ) +
-        B('Listen', "study(results,'Audio learning')", 'btn', 'headphones') +
-        B('Quiz me', "start('Sectional test',results)", 'btn', 'list-checks') +
-        '</div>'
-      : '<p>Try another spelling or clear a filter.</p>') +
-      (searching
-        ? ''
-        : sec('Browse categories') + categoryTiles() + sec('All entries')) +
-      '<div id="rows"></div>',
-  );
-  rows();
+    `<div class="filters"><label class="search row">${I('search')}<input id="search" type="search" aria-label="Search words" placeholder="Search words, meanings or synonyms" value="${esc(filter.q || '')}"></label>
+ ${mine ? select('list', 'Collection', [['', 'All my words'], ['saved', 'Bookmarks'], ['fav', 'Favourites'], ['weak', 'Difficult'], ['known', 'Known'], ...choices(p.lists.map((l) => l.name))], filter.list ?? '') : ''}
+ ${select('topic', 'Topic', [['', 'All topics'], ...choices(topics.map((t) => t[0]))], filter.topic ?? '')}
+ ${select('difficulty', 'Difficulty', choices(levels), filter.difficulty || 0)}
+ ${select('status', 'Learning status', ['All statuses', 'New', 'Learning', 'Due', 'Familiar', 'Mastered'], filter.status)}
+ ${select('sort', 'Sort order', ['Suggested', 'A–Z', 'Z–A'], filter.sort)}${B('Clear', 'clear', '', 'link')}</div>
+ <small>Difficulty levels are estimates from the original library.</small>
+ ${!mine && !filter.q && filter.topic == null ? '<details class="browse"><summary>Browse all topics</summary>' + topicCards(topics.map((_, i) => i)) + '</details>' : ''}
+ <div id="matches"></div>`;
+  matches();
 }
-function rows() {
-  let a = results.slice(0, shown);
-  $('#rows').innerHTML =
-    '<div class="grid results">' +
-    a
-      .map(
-        (o) =>
-          `<div class="card"><div class="between">${B(esc(cap(o.w)), 'say(' + o.id + ')', 'bold')} ${speakBtn(o)}</div><small>${o.p} · ${state(o)}</small><p class="small">${esc(cap(o.g))}</p><div class="between">${B('Open card', 'openWord(' + o.id + ')', 'link')}${mark(o)}</div></div>`,
-      )
-      .join('') +
-    '</div>' +
-    (a.length < results.length
-      ? B('Show more', 'shown+=36;rows()', 'btn pad')
-      : '');
-}
-function say(i, k = 'w', j = 0) {
-  let o = D[i];
-  speak(
-    k == 'e' ? o.e[j] : o[k],
-    k == 'u' ? 'ur-PK' : k == 'h' ? 'hi-IN' : 'en-' + P.accent,
-  );
-}
-function speak(text, lang = 'en-' + P.accent, cb) {
-  if (!cb) {
-    stop();
-    if (page == 8) card();
-  }
-  if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
-    toast(
-      'Speech is unavailable in this browser. Try a device with speech voices installed.',
+function matches() {
+  const f = filter,
+    mine = page() === 'my-words',
+    list = f.list,
+    dt = day();
+  const saved = new Set(p.lists.flatMap((l) => l.ids)),
+    custom = new Set(p.lists[list]?.ids);
+  results = search(sets[f.topic] || words, f.q || '').filter((o) => {
+    let t = stat(o);
+    if (
+      mine &&
+      !(list === 'saved'
+        ? t.bm
+        : list === 'fav'
+          ? t.fav
+          : list === 'weak'
+            ? t.weak
+            : list === 'known'
+              ? t.learn
+              : list
+                ? custom.has(o.w)
+                : t.bm || t.fav || t.learn || t.weak || saved.has(o.w))
+    )
+      return false;
+    return (
+      (!+f.difficulty || o.d == f.difficulty) &&
+      (!f.status || f.status === 'All statuses' || f.status === status(t, dt))
     );
-    auto = false;
+  });
+  if (f.sort === 'A–Z' || f.sort === 'Z–A')
+    results.sort(
+      (a, b) => a.w.localeCompare(b.w) * (f.sort === 'A–Z' ? 1 : -1),
+    );
+  const n = results.length;
+  $('#matches').innerHTML =
+    `<div class="between section"><h2 role="status">${num(n)} result${n === 1 ? '' : 's'}</h2>${n ? '<div class="row wrap">' + B('Study', 'study-results', 'layers', 'outline') + B('Listen', 'audio-results', 'headphones', 'outline') + B('Practise', 'quiz-results', 'dumbbell', 'outline') + '</div>' : ''}</div>` +
+    (n
+      ? `<div class="three" id="grid">${results.slice(0, shown).map(wordCard).join('')}</div>${n > shown ? B('Show more', 'more', '', 'outline more') : ''}`
+      : blank(
+          mine ? 'No words here yet' : 'No matching entries',
+          mine
+            ? 'Bookmark a word or change your filters.'
+            : 'Try a shorter search or clear your filters.',
+        ));
+}
+function wordCard(o) {
+  return `<article class="box entry"><div class="between"><div class="row">${B(esc(cap(o.w)), 'word:' + idx(o), '', 'entryTitle')}${sound(o)}</div>${bookmark(o)}</div><small>${o.p} · ${levels[o.d]} · ${status(stat(o))}</small><p>${esc(cap(o.g))}</p>${B('View word ' + I('arrow-right', 16), 'word:' + idx(o), '', 'link')}</article>`;
+}
+function meaning(o) {
+  const k = p.lang === 'Urdu' ? 'u' : 'h';
+  return `<div class="between"><p class="definition">${esc(cap(o.g))}</p>${ic('say:' + idx(o) + ':g', 'volume-2', 'Read definition')}</div>
+ ${p.lang === 'English' ? '' : '<div class="row"><span dir="auto">' + esc(o[k] || 'No translation available for this entry.') + '</span>' + (o[k] ? ic('say:' + idx(o) + ':' + k, 'volume-2', 'Read translation') : '') + '</div>'}
+ ${o.e.length ? '<h3>' + (o.c.includes('root') || o.c.includes('affix') ? 'Word family' : 'In context') + '</h3>' + o.e.map((e, j) => '<blockquote class="between"><span>' + esc(cap(e)) + '</span>' + ic('say:' + idx(o) + ':e:' + j, 'volume-2', 'Read example ' + (j + 1)) + '</blockquote>').join('') : ''}
+ ${[
+   ['Synonyms', o.s],
+   ['Antonyms', o.a],
+ ]
+   .map(([h, v]) => (v ? '<p><b>' + h + '</b> · ' + esc(v) + '</p>' : ''))
+   .join('')}`;
+}
+function details(o) {
+  active = o;
+  let t = stat(o);
+  let notes = articles.find((a) => Object.hasOwn(a[5], o.w))?.[5][o.w];
+  const phrases = sets[18]
+    .filter((z) => z.w.split(' ').includes(o.w) && z !== o)
+    .slice(0, 6);
+  let more = [
+    ['Usage', notes],
+    ['Memory cue', o.m],
+    ['Origin', o.r],
+    ['Related forms', o.f],
+    ['Collocations', phrases.map((z) => z.w).join(', ')],
+  ].filter((a) => a[1]);
+  modal(
+    'Word details',
+    `<div class="between"><div class="term row"><h3 class="serif">${esc(cap(o.w))}</h3>${sound(o)}</div><div class="row">${bookmark(o)}${ic('fav', 'heart', t.fav ? 'Remove favourite' : 'Favourite', t.fav ? 'marked' : '')}</div></div>
+ <small>${o.i ? '/' + esc(o.i) + '/ · ' : ''}${o.p} · ${levels[o.d]} (estimate)</small>
+ <div class="between spaced"><b>${status(t)}${t.due ? ' · Review ' + fmt(t.due) : ''}</b>${select('language', 'Translation', ['English', 'Hindi', 'Urdu'], p.lang)}</div>
+ ${meaning(o)}
+ ${more.length ? '<details><summary>Word notes</summary>' + more.map(([name, v]) => '<p><b>' + name + '</b> · ' + esc(v) + '</p>').join('') + '</details>' : ''}
+ ${
+   t.reviews?.length
+     ? '<details><summary>Review history</summary>' +
+       t.reviews
+         .slice()
+         .reverse()
+         .map(
+           ([d, q, next]) =>
+             '<p>' +
+             esc(d) +
+             ' · ' +
+             (['', '', 'Again', 'Hard', 'Good', 'Easy'][q] || 'Reviewed') +
+             ' · Next ' +
+             esc(next) +
+             '</p>',
+         )
+         .join('') +
+       '</details>'
+     : ''
+ }
+ <div class="row wrap spaced">${B('Collections', 'collections', 'folder-plus', 'outline')}${B(t.learn ? 'Review now' : 'Mark as known', t.learn ? 'single' : 'known', 'check', 'primary')}</div>`,
+  );
+}
+function listForm(o) {
+  modal(
+    o ? 'Collections' : 'New collection',
+    `<div class="stack">${o ? p.lists.map((l, j) => B(esc(l.name), 'membership:' + j, l.ids.includes(o.w) ? 'check' : 'plus', 'outline')).join('') : ''}
+ <form id="newList" class="row"><input required maxlength="48" aria-label="Collection name" placeholder="Collection name" class="input">${'<button class="primary">' + (o ? 'Create & add' : 'Create') + '</button>'}</form></div>`,
+  );
+}
+function learn() {
+  main.innerHTML =
+    title('Learn', 'Choose a few words for today. Stop whenever you like.') +
+    '<div class="three">' +
+    [
+      tile(
+        'Flashcards',
+        p.session?.length ? 'Continue your set' : 'Start a daily set',
+        'resume',
+        '',
+        0,
+        'cards',
+      ),
+      tile(
+        'Smart review',
+        due().length + ' due for review',
+        'review',
+        '',
+        2,
+        'clock',
+      ),
+      tile('Audio learning', 'Listen continuously', 'audio', 'headphones', 1),
+      tile('Difficult words', 'Focus on tricky recalls', 'weak', 'brain', 3),
+      tile('Shuffle', 'Discover ten new words', 'random', 'shuffle', 4),
+      tile(
+        'Reading room',
+        'Words in short passages',
+        'go:reading',
+        'newspaper',
+        5,
+      ),
+    ].join('') +
+    '</div>' +
+    section('Learn by topic') +
+    topicCards(topics.map((_, i) => i));
+}
+function queue() {
+  let resume = p.session?.map(by).filter(Boolean);
+  if (resume?.length) return resume;
+  let a = [
+    dailyWord(),
+    ...sets.slice(0, 7).flat(),
+    ...sets[21],
+    ...sets[19],
+    ...words,
+  ];
+  return [...new Set(a.filter((o) => !stat(o).learn && !stat(o).weak))].slice(
+    0,
+    p.goal - today().learn > 0 ? p.goal - today().learn : 5,
+  );
+}
+function start(a, audio = false, remember = false) {
+  if (!a.length) {
+    modal(
+      'All caught up',
+      '<p>There are no words waiting in this set. Discover a new word or choose a different set.</p>' +
+        B('Explore words', 'go:explore', 'compass', 'primary'),
+    );
     return;
   }
-  let synth = speechSynthesis;
-  utter = new SpeechSynthesisUtterance(text);
-  utter.lang = lang;
-  utter.rate = P.rate;
-  let voices = synth
-    .getVoices()
-    .filter((v) => v.lang.replace('_', '-') == lang);
-  utter.voice =
-    voices.find((v) => /natural|premium|google/i.test(v.name)) ||
-    voices[0] ||
-    null;
-  utter.onend = cb || null;
-  utter.onerror = (e) => {
-    if (!['interrupted', 'canceled'].includes(e.error)) {
-      toast('Speech unavailable. Check the installed voices for ' + lang);
-      auto = false;
-      if (page == 8) card();
-    }
-  };
-  synth.speak(utter);
+  if (dlg.open) dlg.close();
+  session = { a, i: 0, seen: audio, audio, remember };
+  if (remember) {
+    p.session = a.map((o) => o.w);
+    save();
+  }
+  quiz = null;
+  go('learn');
+}
+function flash() {
+  let { a, i, seen, audio } = session,
+    o = a[i];
+  main.innerHTML = `<section class="study"><div class="between">${B('Leave', 'exit', 'x', 'link')}<strong>${audio ? 'Audio learning' : 'Flashcards'} · ${i + 1} / ${a.length}</strong>${ic('focus', document.body.classList.contains('focus') ? 'shrink' : 'expand', 'Toggle focus mode')}</div>${countBar(i + 1, a.length)}
+ <article class="box studyCard"><div class="between"><small>${status(stat(o))}</small><div class="row">${bookmark(o)}${ic('settings', 'settings', 'Session settings')}</div></div>
+ <div class="center"><div class="term row"><h1 class="serif">${esc(cap(o.w))}</h1>${sound(o)}</div><small>${o.i ? '/' + esc(o.i) + '/ · ' : ''}${o.p}</small></div>
+ ${!seen ? '<p class="center">Can you recall the meaning?</p>' + B('Reveal meaning', 'reveal', 'book-open', 'primary wide') : `<div aria-live="polite">${meaning(o)}</div>${audio ? B(playing ? 'Pause' : 'Play continuously', 'play', playing ? 'pause' : 'play', 'primary wide') : '<h3>How did that feel?</h3><div class="ratings">' + ['Again', 'Hard', 'Good', 'Easy'].map((x, j) => B(x, 'rate:' + (j + 2), '', j === 2 ? 'primary' : 'outline')).join('') + '</div>'}`}
+ </article>
+ <div class="between">${B('Previous', 'prev', 'chevron-left', 'outline', '', i ? '' : 'disabled')}${B(i === a.length - 1 ? 'Finish' : 'Next', 'next', 'chevron-right', 'outline')}</div><small class="hint">← → Navigate · Space to reveal · 1–4 to rate</small></section>`;
+}
+function move(delta, auto = false) {
+  stop();
+  playing = false;
+  let s = session;
+  if (!s || s.i + delta < 0) return;
+  s.i += delta;
+  if (s.remember) {
+    p.session = s.a.slice(s.i).map((o) => o.w);
+    save();
+  }
+  if (s.i >= s.a.length) {
+    session = null;
+    document.body.classList.remove('focus');
+    learn();
+    modal(
+      'Set finished',
+      '<p>You’ve learned ' +
+        today().learn +
+        ' new words today. Your next reviews will appear automatically.</p>' +
+        B('Back home', 'go:home', '', 'primary'),
+    );
+    return;
+  }
+  s.seen = s.audio;
+  flash();
+  if (auto) play();
+  else focusMain();
 }
 function play() {
-  if (auto) {
+  if (playing) {
     stop();
-    card();
+    playing = false;
+    flash();
     return;
   }
-  auto = true;
-  card();
-  let o = deck[index];
-  speak([o.w, o.g, ...o.e].join('. '), 'en-' + P.accent, () => {
-    if (auto)
-      timeout = setTimeout(() => {
-        if (index + 1 < deck.length) {
-          index++;
-          auto = false;
-          play();
-        } else {
-          auto = false;
-          card();
-          toast('Playlist complete');
-        }
-      }, 650);
+  let s = session,
+    o = s.a[s.i];
+  playing = true;
+  flash();
+  speak([o.w, o.g, ...o.e].join('. '), p, audioFail, () => {
+    if (session === s && playing) move(1, true);
   });
 }
-function study(a, name, reveal = true) {
-  if (!a.length) return toast('No words in this set yet.');
-  if (![2, 8].includes(page)) returnTo = page;
-  else returnTo = 0;
-  stop();
-  deck = a;
-  index = 0;
-  session = name;
-  page = name == 'Audio learning' ? 8 : 2;
-  face = reveal;
-  chromeUI();
-  card();
-  scrollTo(0, 0);
-}
-function openWord(i) {
-  study([D[i]], 'Word details');
-}
-function move(n) {
-  stop();
-  index = (index + n + deck.length) % deck.length;
-  face = !['Flashcards', 'Random practice', 'Revision', 'Bookmarks'].includes(
-    session,
-  );
-  card();
-  scrollTo(0, 0);
-}
-function rate(ok, easy = false) {
-  stop();
-  record(deck[index], ok, false, easy);
-  if (index + 1 < deck.length) move(1);
-  else {
-    card();
-    modal(
-      'Session complete',
-      '<p>' +
-        deck.length +
-        ' cards in this set · ' +
-        log().learn +
-        ' learned today</p><div class="tools">' +
-        B('Review again', 'dlg.close();index=0;move(0)', 'btn') +
-        B('Dashboard', 'dlg.close();go(0)', 'btn primary') +
-        '</div>',
-    );
+function audioFail(m) {
+  if (playing) {
+    playing = false;
+    flash();
   }
+  if (dlg.open) $('#dialog-status').textContent = m;
+  else notify(m);
 }
-function card() {
-  let o = deck[index];
-  if (!o) return;
-  let t = stat(o),
-    k = P.lang == 'Hindi' ? 'h' : 'u',
-    audio = page == 8;
-  main.innerHTML = `<div class="wrap study"><div class="between"><button onclick="go(${returnTo})">${I('x')} ${session}</button><div class="row">${index + 1} / ${deck.length} ${ib(focusMode ? 'shrink' : 'expand', 'focusMode=!focusMode;chromeUI();card()', 'Focus mode')}${ib('settings', 'settings()', 'Voice and language')}</div></div>${track((100 * (index + 1)) / deck.length)}
-${
-  audio
-    ? '<div class="tools pad">' +
-      B(
-        auto ? 'Pause' : 'Play continuously',
-        'play()',
-        'btn primary',
-        auto ? 'pause' : 'play',
-      ) +
-      sel(
-        [
-          ['GB', 'British'],
-          ['US', 'American'],
-        ],
-        P.accent,
-        "stop();pref('accent',this.value)",
-        'Accent',
-      ) +
-      sel(
-        [
-          [0.7, 'Slow'],
-          [1, 'Normal'],
-          [1.3, 'Fast'],
-        ],
-        P.rate,
-        "stop();pref('rate',this.value)",
-        'Speed',
-      ) +
-      '</div>'
-    : ''
-}
-<div class="card pad"><div class="between"><div class="row">${pill(levels[o.d])}${pill(state(o))}</div><div class="row">${mark(o)}${mark(o, 'fav')}${ib('folder-plus', 'listModal(' + o.id + ')', 'Add to list')}</div></div>
-<div class="row pad">${B(esc(cap(o.w)), 'say(' + o.id + ')', 'word')}${speakBtn(o)}</div><div class="between"><div class="row muted">${o.i ? '/' + o.i + '/' : ''} ${pill(o.p)}</div>${sel(['English', 'Hindi', 'Urdu'], P.lang, "pref('lang',this.value)", 'Translation')}</div>
-${
-  face
-    ? `<hr><div class="between"><div style="font-size:1.14rem">${esc(cap(o.g))}</div>${speakBtn(o, 'g')}</div>
-${P.lang != 'English' ? '<div class="row pad"><span dir="auto">' + esc(o[k] || 'No ' + P.lang + ' gloss for this entry.') + '</span>' + (o[k] ? speakBtn(o, k) : '') + '</div>' : ''}
-${o.s ? '<p><b class="green">Synonyms</b> · ' + esc(o.s) + '</p>' : ''}${o.a ? '<p><b>Contrasts</b> · ' + esc(o.a) + '</p>' : ''}
-${o.e.length ? '<h3 class="pad">' + (has(o, 'root') || has(o, 'affix') ? 'Word family' : 'In context') + '</h3>' + o.e.map((e, j) => '<blockquote class="between"><span>' + esc(cap(e)) + '</span>' + speakBtn(o, 'e', j) + '</blockquote>').join('') : ''}
-<details open><summary>Memory cue & word family</summary><p>${esc(o.m || (o.s ? 'Pair “' + o.w + '” with “' + o.s.split(',')[0] + '”. Cover the definition and recall the pair.' : o.a ? 'Picture the opposite of “' + o.a.split(',')[0] + '”.' : 'Say “' + o.w + '”, then write a sentence using it from memory.'))}</p>${o.r ? '<p><b>Origin</b> · ' + esc(o.r) + '</p>' : ''}${o.f ? '<p><b>Related</b> · ' + esc(o.f) + '</p>' : ''}</details><details><summary>Exam focus & review date</summary><p>${
-        exams
-          .slice(1)
-          .filter((x, j) => relevant(o, j + 1))
-          .join(' · ') || 'General English'
-      } · Suggested practice</p><small>${t.due ? 'Next review ' + fmt(t.due) : 'No review scheduled yet'}</small></details>
-<hr><div class="tools">${B('Difficult', 'rate(false)', 'btn', 'refresh-cw')}${B('Easy', 'rate(true,true)', 'btn', 'zap')}${B(t.learn ? 'Got it' : 'Mark as learned', 'rate(true)', 'btn primary', 'check')}</div>`
-    : B('Reveal meaning', 'face=true;card()', 'btn primary pad', 'book-open')
-}
-</div>
-<div class="between">${deck.length > 1 ? B('Previous', 'move(-1)', 'btn') + B('Next', 'move(1)', 'btn') : B('Practise this word', "start('Word check',deck)", 'btn', 'brain')}</div></div>`;
-}
-function listModal(i) {
-  modal(
-    'Add to a list',
-    '<div class="stack">' +
-      P.lists
-        .map((l, j) =>
-          B(
-            esc(l.name),
-            'addList(' + i + ',' + j + ')',
-            'btn',
-            l.ids.includes(D[i].w) ? 'check' : 'plus',
-          ),
-        )
-        .join('') +
-      '<input class="input" id="listname" maxlength="60" placeholder="New list name" aria-label="New list name">' +
-      B('Create and add', 'addList(' + i + ',-1)', 'btn primary') +
-      '</div>',
-  );
-}
-function addList(i, j) {
-  if (j < 0) {
-    let name = $('#listname').value.trim();
-    if (!name) return $('#listname').focus();
-    j = P.lists.push({ name, ids: [] }) - 1;
-  }
-  let a = P.lists[j].ids,
-    w = D[i].w;
-  a.includes(w) ? a.splice(a.indexOf(w), 1) : a.push(w);
-  save();
-  dlg.close();
-  toast('List updated');
-}
-function saved() {
+function practice() {
   main.innerHTML =
-    '<div class="wrap">' +
-    heading(
-      'Saved words',
-      'Use the folder icon on any study card to build a personal list.',
+    title(
+      'Practice',
+      'Short activities with helpful hints. Take all the time you need.',
+      B('Quick quiz', 'quick', 'zap', 'primary'),
     ) +
-    '<div class="grid">' +
-    [
-      ['Bookmarks', 'bm', 'bookmark'],
-      ['Favourites', 'fav', 'heart'],
-      ['Learned', 'learn', 'check'],
-    ]
-      .map(([n, k, i], j) =>
-        tile(
-          n,
-          count((o) => stat(o)[k]) + ' words',
-          'study(D.filter(o=>stat(o).' + k + "),'Saved words')",
-          i,
-          j,
-        ),
-      )
+    '<div class="three">' +
+    modes
+      .map(([name, i, j], k) => tile(name, '5 questions', 'mode:' + k, i, k))
       .join('') +
-    P.lists
-      .map((l, j) =>
-        tile(
-          l.name,
-          l.ids.length + ' words',
-          'study(D.filter(o=>P.lists[' + j + "].ids.includes(o.w)),'My list')",
-          'book-marked',
-          j,
-        ),
-      )
-      .join('') +
-    '</div>' +
-    B('Browse library', 'go(1)', 'btn primary pad') +
+    tile('Daily challenge', '10 words · optional', 'challenge', 'target', 2) +
     '</div>';
 }
-function revision() {
-  let weak = D.filter((o) => stat(o).weak),
-    r = D.filter(due);
+const pool = () =>
+  words.filter(
+    (o) =>
+      !['prefix', 'suffix', 'root'].includes(o.p) &&
+      o.g.length < 135 &&
+      o.w.length >= 4,
+  );
+function begin(j = -1, set = null, size = 5) {
+  let a = set || candidates(pool(), j, by);
+  if (!a.length) return notify('Try another set.');
+  const items = (j === 10 ? a : shuffle(a)).slice(0, size);
+  quiz = {
+    round: items.map((o) => question(o, j, groups, words, by)),
+    i: 0,
+    wrong: [],
+    name: modes.find((m) => m[2] === j)?.[0] || 'Practice',
+  };
+  session = null;
+  go('practice');
+}
+function draw() {
+  let { round, i, wrong, name } = quiz,
+    z = round[i];
+  if (!z) {
+    main.innerHTML =
+      '<div class="box study center">' +
+      title(
+        'Nice work!',
+        round.length -
+          wrong.length +
+          ' of ' +
+          round.length +
+          ' recalled. ' +
+          (wrong.length
+            ? 'Your missed words are ready to review.'
+            : 'You got every one.'),
+      ) +
+      '<div class="row wrap">' +
+      (wrong.length
+        ? B('Review these words', 'missed', 'refresh-cw', 'primary')
+        : '') +
+      B('More practice', 'exit', 'dumbbell', 'outline') +
+      '</div></div>';
+    return;
+  }
+  const done = z.pick != null;
+  main.innerHTML = `<section class="study"><div class="between">${B('Leave', 'exit', 'x', 'link')}<b>${name}</b><span>${i + 1} / ${round.length}</span></div>${countBar(i + 1, round.length)}
+ <article class="box studyCard"><h1 class="prompt">${esc(z.prompt)}</h1>
+ ${z.word ? '<div class="term row"><span class="serif">' + esc(cap(z.word)) + '</span>' + sound(z.o) + '</div>' : ''}
+ <div class="stack">${z.answers.map((a, n) => B('<span class="key">' + (n + 1) + '</span><span class="stretch">' + esc(a) + '</span>' + (done ? (n === z.correct ? I('circle-check') : n === z.pick ? I('circle-x') : '') : ''), 'answer:' + n, '', 'choice ' + (done ? (n === z.correct ? 'yes' : n === z.pick ? 'no' : '') : ''), '', done ? 'disabled' : '')).join('')}</div>
+ ${
+   done
+     ? `<div id="feedback" tabindex="-1" role="status"><h3>${z.pick === z.correct ? 'That’s right!' : 'Answer · ' + esc(z.answers[z.correct])}</h3><p>${esc(cap(z.o.w) + ' — ' + z.o.g)}</p>${z.pick !== z.correct ? '<p>Your choice · ' + esc(z.notes[z.pick]) + '</p>' : ''}
+ <details><summary>Compare the options</summary>${z.notes.map((n, k) => '<p>' + (k + 1) + ' · ' + esc(n) + '</p>').join('')}</details></div>${B(i === round.length - 1 ? 'Finish' : 'Next question', 'advance', 'arrow-right', 'primary wide')}`
+     : ''
+ }</article></section>`;
+  if (done) {
+    $('#feedback').focus({ preventScroll: true });
+    $('#feedback').scrollIntoView({ block: 'nearest' });
+  }
+}
+function answer(k) {
+  let z = quiz?.round[quiz.i];
+  if (!z || z.pick != null || !z.answers[k]) return;
+  z.pick = k;
+  let ok = k === z.correct;
+  if (!ok) quiz.wrong.push(z.o);
+  record(p, z.o, ok ? 4 : 2, 'practice');
+  if (quiz.i === quiz.round.length - 1)
+    p.history.unshift({
+      name: quiz.name,
+      date: day(),
+      n: quiz.round.length,
+      score: quiz.round.length - quiz.wrong.length,
+    });
+  save();
+  draw();
+}
+function progress() {
+  let n = learned(),
+    dt = day(),
+    a = week(),
+    l = a.map((d) => p.logs[d]?.events || 0),
+    peak = Math.max(1, ...l),
+    growth = a.map(
+      (d) =>
+        Object.values(p.words).filter((t) => t.learn && t.learn <= d).length,
+    );
+  let tries = 0,
+    right = 0;
+  for (let x of Object.values(p.logs)) {
+    tries += x.tries;
+    right += x.right;
+  }
+  function chart(y, m) {
+    return (
+      '<div class="chart">' +
+      a
+        .map(
+          (d, i) =>
+            '<div><b>' +
+            num(y[i]) +
+            '</b><div style="height:' +
+            (100 * y[i]) / m +
+            'px"></div><small>' +
+            new Date(d + 'T12:00').toLocaleDateString('en', {
+              weekday: 'short',
+            }) +
+            '</small></div>',
+        )
+        .join('') +
+      '</div>'
+    );
+  }
+  let ds = due();
   main.innerHTML =
-    '<div class="wrap">' +
-    heading(
-      'Revision',
-      'Correct recalls on due dates schedule reviews in 1, 3, 7, 15 and 30 days. A miss brings the word back today.',
+    title(
+      'Your progress',
+      streak() +
+        ' day streak · ' +
+        num(tries) +
+        ' practice answers' +
+        (tries ? ' · ' + Math.round((right * 100) / tries) + '% recalled' : ''),
+      B('Review (' + ds.length + ')', 'review', 'refresh-cw', 'primary'),
     ) +
-    '<div class="grid">' +
-    tile(
-      'Due today',
-      r.length + ' words',
-      "study(D.filter(due),'Revision',false)",
-      'calendar-days',
-      0,
-    ) +
-    tile(
-      'Previously incorrect',
-      weak.length + ' words',
-      "start('Weak words',D.filter(o=>stat(o).weak))",
-      'refresh-cw',
-      2,
-    ) +
-    tile(
-      'Bookmarks',
-      count((o) => stat(o).bm) + ' words',
-      "study(D.filter(o=>stat(o).bm),'Bookmarks',false)",
-      'bookmark',
-      1,
-    ) +
-    '</div>' +
-    sec('Learning status') +
-    '<div class="grid">' +
-    states
-      .slice(1)
-      .map((x, j) =>
-        tile(
-          x,
-          num(count((o) => state(o) == x)) + ' entries',
-          'go(1);filter.exam=0;filt("s",' + (j + 1) + ')',
-          'layers',
-          j,
-        ),
+    summary() +
+    section('Last seven days') +
+    '<div class="two"><section class="box"><h2>Learning actions</h2>' +
+    chart(l, peak) +
+    '</section><section class="box"><h2>Words learned to date</h2>' +
+    chart(growth, Math.max(1, n)) +
+    '</section></div>' +
+    section('Milestones') +
+    '<div class="row wrap">' +
+    [
+      ['First word', n],
+      ['Daily goal', Object.values(p.logs).some((v) => v.learn >= p.goal)],
+      ['50 words', n >= 50],
+      ['100 correct answers', right >= 100],
+      ['First mastery', words.some((o) => status(stat(o), dt) === 'Mastered')],
+    ]
+      .map(
+        ([t, on]) =>
+          '<span class="badge row ' +
+          (on ? 'earned' : '') +
+          '">' +
+          I(on ? 'award' : 'clock') +
+          t +
+          '<span class="sr">' +
+          (on ? ' earned' : ' pending') +
+          '</span></span>',
       )
       .join('') +
     '</div>' +
-    sec('Next 7 days') +
-    '<div class="card">' +
-    Array.from(
-      { length: 7 },
-      (_, i) =>
-        '<div class="between"><p>' +
-        fmt(day(i + 1)) +
-        '</p><b>' +
-        count((o) => stat(o).due == day(i + 1)) +
-        ' reviews</b></div>',
-    ).join('') +
-    '</div></div>';
+    section('Review calendar') +
+    '<div class="box">' +
+    Array.from({ length: 7 }, (_, j) => {
+      const reviewDay = day(j);
+      return (
+        '<div class="between line"><span>' +
+        (j ? fmt(day(j)) : 'Today and overdue') +
+        '</span><b>' +
+        (j
+          ? Object.values(p.words).filter((t) => t.due === reviewDay).length
+          : ds.length) +
+        '</b></div>'
+      );
+    }).join('') +
+    '</div>' +
+    section('Activity history') +
+    '<div class="box">' +
+    (p.history
+      .slice(0, 12)
+      .map(
+        (v) =>
+          '<div class="between line"><span>' +
+          esc(
+            typeof v?.name === 'string' && !/mock|test|exam|year/i.test(v.name)
+              ? v.name
+              : 'Earlier activity',
+          ) +
+          ' · ' +
+          esc(v.date) +
+          '</span><b>' +
+          esc(v.score) +
+          ' / ' +
+          esc(v.n) +
+          '</b></div>',
+      )
+      .join('') || 'Finish a practice activity to see it here.') +
+    '</div>';
 }
-const articles = [
-  [
-    'The Indian Express',
-    '20 June 2025',
-    'https://indianexpress.com/article/business/sharp-inflation-monetary-policy-needs-support-growth-rbi-governor-10078895/',
-    'How prices shape policy',
-    'A more benign outlook for inflation gave the committee room to support growth. By moving to a neutral stance, it kept its options open for the next meeting.',
-    {
-      benign:
-        'Describes a forecast that poses less of a threat. It does not mean that prices have fallen.',
-      inflation:
-        'A lower rate means prices rise more slowly. Falling prices would be deflation.',
-      stance:
-        'Here it refers to a policy position, as distinct from a single rate decision.',
-    },
-  ],
-  [
-    'Business Standard',
-    '6 December 2025',
-    'https://www.business-standard.com/economy/analysis/rbi-emphatic-on-durable-liquidity-support-focus-clearly-on-transmission-125120500999_1.html',
-    'Why the duration of support matters',
-    'Banks need liquidity to meet short-term demands. A durable supply of funds can help a change in policy rates reach borrowers through lower lending rates.',
-    {
-      liquidity:
-        'This is cash readily available to the banking system. A profitable bank can still lack it.',
-      durable:
-        'Applied to funding, the adjective contrasts lasting support with a temporary injection.',
-    },
-  ],
-];
-function editorial() {
+function reading() {
   main.innerHTML =
-    '<div class="wrap study">' +
-    heading(
-      'Editorial reading',
-      'Original reading passages based on financial reporting. Select a highlighted word to hear it.',
+    '<div class="study">' +
+    title(
+      'Reading room',
+      'Short passages inspired by financial reporting. Open a highlighted word for details.',
     ) +
     articles
       .map(
         ([n, d, url, h, body, notes], i) =>
-          '<article class="card pad"><a class="small" target="_blank" rel="noopener" href="' +
+          '<article class="box spaced"><a target="_blank" rel="noopener" href="' +
           url +
           '">' +
           n +
           ' · ' +
           d +
-          '</a><h2 class="pad">' +
+          '</a><h2>' +
           h +
           '</h2><p class="reading">' +
           body.replace(new RegExp(Object.keys(notes).join('|'), 'g'), (w) =>
-            B(w, 'say(' + by(w).id + ')', 'inline'),
+            B(w, 'word:' + idx(by(w)), '', 'inline'),
           ) +
-          '</p>' +
-          Object.entries(notes)
-            .map(
-              ([w, m]) =>
-                '<details><summary>' +
-                cap(w) +
-                '</summary><p>' +
-                m +
-                '</p>' +
-                B('Study word', 'openWord(' + by(w).id + ')', 'link') +
-                '</details>',
-            )
-            .join('') +
-          '<div class="tools pad">' +
-          B('Listen', 'speak(articles[' + i + '][4])', 'btn', 'volume-2') +
-          B(
-            'Practise passage',
-            "start('Fill in the blanks',Object.keys(articles[" +
-              i +
-              '][5]).map(by))',
-            'btn primary',
-          ) +
+          '</p><div class="row">' +
+          B('Listen', 'read:' + i, 'volume-2', 'outline') +
+          B('Practise', 'passage:' + i, 'dumbbell', 'primary') +
           '</div></article>',
       )
       .join('') +
     '</div>';
 }
-const by = (w) => D.find((o) => o.w == w),
-  paper =
-    'https://cdn-images.prepp.in/public/image/SSC_CGL_2023_Tier_1_Shift_1_Question_Paper_with_Answer_Key_PDF_English_July_25_2023__81dc0adc4fc435d6ec8b7c2a2f6b8eff.pdf#page=40';
-const past = [
-  [
-    85,
-    'sandwich',
-    'Find the incorrect spelling.',
-    ['Tour', 'Triumph', 'Sandwitch', 'Process'],
-    2,
-    [
-      'A journey.',
-      'A victory.',
-      'The correct ending is -wich.',
-      'A series of actions.',
-    ],
-  ],
-  [
-    87,
-    'philanthropist',
-    'One who loves mankind',
-    ['Atheist', 'Pessimist', 'Optimist', 'Philanthropist'],
-    3,
-    [
-      'Does not believe in gods.',
-      'Expects bad outcomes.',
-      'Expects good outcomes.',
-      'Greek phil- means loving and anthropos means human.',
-    ],
-  ],
-  [
-    88,
-    'alimony',
-    'Find the incorrect spelling.',
-    ['Allimony', 'Structural', 'Hallucinate', 'Halloween'],
-    0,
-    [
-      'Alimony takes a single l.',
-      'Relating to structure.',
-      'To perceive something that is absent.',
-      'The October holiday.',
-    ],
-  ],
-];
-const modes = [
-    'Synonyms',
-    'Antonyms',
-    'One word substitution',
-    'Idioms & phrases',
-    'Fill in the blanks',
-    'Sentence completion',
-    'Word replacement',
-    'Match the following',
-    'Correct spelling',
-    'Contextual usage',
-    'Cloze test',
-    'Word association',
-    'Error detection',
-    'Previous year questions',
-    'Word scramble',
-  ],
-  micons = [
-    'equal',
-    'split',
-    'whole-word',
-    'message-circle',
-    'text',
-    'book-open',
-    'repeat-2',
-    'link',
-    'spell-check',
-    'layers',
-    'file-text',
-    'brain',
-    'search',
-    'graduation-cap',
-    'puzzle',
-  ];
-function clock(s) {
-  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-}
-function practice() {
-  main.innerHTML =
-    '<div class="wrap">' +
-    heading(
-      'Practice',
-      'Choose a focused set or put your knowledge to the test.',
-    ) +
-    '<div class="tools pad">' +
-    sel(
-      exams.map((x, i) => [i, x]),
-      P.exam,
-      "pref('exam',this.value)",
-      'Exam focus',
-    ) +
-    '<small>Applies to rapid fire and full mocks. Topic choices are recommendations.</small></div><div class="grid">' +
-    [
-      ['Rapid fire', '60 seconds', 'zap'],
-      ['Sectional test', '10 questions · 5 minutes', 'timer'],
-      ['Full mock', '50 questions · 25 minutes', 'graduation-cap'],
-    ]
-      .map(([n, p, i], j) =>
-        tile(n, p, j == 1 ? 'sectionPick()' : "start('" + n + "')", i, j),
-      )
-      .join('') +
-    '</div>' +
-    sec('Question types') +
-    '<div class="grid">' +
-    modes
-      .map((n, j) =>
-        tile(
-          n,
-          j == 13
-            ? 'SSC CGL · 3 sourced items'
-            : j == 10
-              ? 'Read and fill 5 gaps'
-              : j == 7
-                ? 'Match groups of 3'
-                : 'Instant feedback',
-          'start(modes[' + j + '])',
-          micons[j],
-          j,
-        ),
-      )
-      .join('') +
-    '</div>' +
-    sec('Quiz history') +
-    (P.history
-      .slice(0, 15)
-      .map(
-        (h) =>
-          '<div class="between card"><span>' +
-          esc(h.name) +
-          ' · ' +
-          fmt(h.date) +
-          '</span><b>' +
-          h.score +
-          ' / ' +
-          h.n +
-          '</b></div>',
-      )
-      .join('') || '<p>Completed quizzes will appear here.</p>') +
-    '</div>';
-}
-function sectionPick() {
-  modal(
-    'Choose a section',
-    '<div class="stack">' +
-      sel(
-        Object.entries(cats).map(([k, v]) => [k, v[0]]),
-        'syn',
-        'this.dataset.pick=this.value',
-        'Section',
-      ) +
-      B(
-        'Begin test',
-        "let c=dlg.querySelector('select').value;dlg.close();start('Sectional test',c=='daily'?daily:D.filter(o=>has(o,c)))",
-        'btn primary',
-      ) +
-      '</div>',
-  );
-}
-const cloze =
-  'The board took a [prudent] approach to lending. It hired a [meticulous] auditor to examine every receipt and [scrutinise] each claim. Her [candid] report highlighted several risks and proposed measures to [mitigate] them.';
-function question(o, j) {
-  let prompt = 'Choose the meaning of',
-    word = o.w,
-    field = 'g',
-    ans = o.g,
-    other = [],
-    notes = [],
-    ex = o.e.find((e) => new RegExp('\\b' + o.w + '\\b', 'i').test(e)) || '',
-    blank = ex.replaceAll(new RegExp('\\b' + o.w + '\\b', 'gi'), '_____');
-  if (j == 13) {
-    let [no, w, t, a, r, b] = past.find((x) => x[1] == o.w);
-    return { o, j, prompt: t, word: '', answers: a, notes: b, correct: r, no };
-  }
-  if (j == 0 || j == 1 || j == 11) {
-    field = j == 1 ? 'a' : 's';
-    ans = o[field].split(',')[0];
-    prompt =
-      j == 1
-        ? 'Choose the opposite of'
-        : j == 0
-          ? 'Choose the closest synonym of'
-          : 'Which expression is associated with';
-  }
-  if ([2, 4, 5, 6, 9, 10, 14].includes(j)) {
-    field = 'w';
-    ans = o.w;
-    word = '';
-    prompt =
-      j == 2
-        ? 'Give one word for “' + o.g + '”.'
-        : j == 14
-          ? 'Unscramble the letters · ' +
-            shuffle(o.w.toUpperCase()).join(' ') +
-            '  (' +
-            o.g +
-            ')'
-          : j == 10
-            ? cloze.replaceAll(/\[(.*?)\]/g, (_, w) => (w == o.w ? '_____' : w))
-            : j == 6
-              ? 'Replace the bracketed description · ' +
-                blank.replace('_____', '[' + o.g + ']')
-              : j == 5
-                ? 'Complete the sentence · ' +
-                  cap(ex.slice(0, ex.toLowerCase().indexOf(o.w))) +
-                  '_____ (' +
-                  o.g +
-                  ')'
-                : (j == 9
-                    ? 'Which word fits this context? '
-                    : 'Fill the blank · ') + cap(blank);
-  }
-  if (j == 8 || j == 12) {
-    let x = o.w,
-      n = Math.floor(x.length / 2),
-      mis = uniq([
-        x.slice(0, n) + x.slice(n + 1),
-        x.slice(0, n) + x[n] + x.slice(n),
-        x.slice(0, n - 1) + x[n] + x[n - 1] + x.slice(n + 1),
-        x + 'e',
-        x[0] + x,
-      ]).filter((w) => w != x && !by(w));
-    if (j == 8) {
-      prompt = 'Choose the correct spelling · ' + o.g;
-      word = '';
-      let a = shuffle([x, ...mis.slice(0, 3)]);
-      return {
-        o,
-        j,
-        prompt,
-        word,
-        answers: a,
-        correct: a.indexOf(x),
-        notes: a.map((w) =>
-          w == x
-            ? o.g
-            : 'Compare ' +
-              w +
-              ' with ' +
-              x +
-              '. The first difference is at letter ' +
-              ([...w].findIndex((c, i) => x[i] != c) < 0
-                ? w.length + 1
-                : 1 + [...w].findIndex((c, i) => x[i] != c)) +
-              '.',
-        ),
-      };
-    }
-    let items = shuffle([
-      o,
-      ...shuffle(D.filter((z) => has(z, 'spell') && z != o)).slice(0, 3),
-    ]);
-    return {
-      o,
-      j,
-      prompt: 'Find the misspelled word.',
-      word: '',
-      answers: items.map((z) => (z == o ? mis[0] : z.w)),
-      correct: items.indexOf(o),
-      notes: items.map((z) => (z == o ? 'Correct spelling · ' + x : z.g)),
-    };
-  }
-  let choices = [{ a: ans, n: o.w + ' — ' + o.g }],
-    arr = groups[o.p] || pool;
-  for (let z = 0; z < 150 && choices.length < 4; z++) {
-    let v = arr[Math.floor(Math.random() * arr.length)];
-    if (z > 90) v = pool[Math.floor(Math.random() * pool.length)];
-    let a = ['s', 'a'].includes(field) ? v.w : v[field];
-    if (
-      !a ||
-      v == o ||
-      v.g == o.g ||
-      choices.some((y) => y.a == a || y.n.endsWith(' — ' + v.g)) ||
-      [o.s, o.a, o.w].join(', ').split(', ').includes(v.w) ||
-      v.s.split(', ').includes(o.w)
-    )
-      continue;
-    choices.push({ a, n: v.w + ' — ' + v.g });
-  }
-  if (j == 7) {
-    let trio = choices.slice(0, 3),
-      keys = trio.map((y) => y.n.split(' — ')[0]);
-    prompt = 'Match in order · ' + keys.join(' / ');
-    let perms = [
-        [0, 1, 2],
-        [1, 2, 0],
-        [2, 0, 1],
-        [0, 2, 1],
-      ],
-      items = shuffle(perms);
-    return {
-      o,
-      j,
-      prompt,
-      word: '',
-      answers: items.map((a) => a.map((i) => trio[i].a).join(' / ')),
-      correct: items.indexOf(perms[0]),
-      notes: items.map(
-        (a) =>
-          a
-            .map((v, k) => (v == k ? '' : keys[k] + ' means ' + trio[k].a))
-            .filter(Boolean)
-            .join('. ') || 'All three meanings match.',
-      ),
-    };
-  }
-  shuffleInPlace(choices);
-  return {
-    o,
-    j,
-    prompt,
-    word,
-    answers: choices.map((y) => y.a),
-    correct: choices.findIndex((y) => y.a == ans),
-    notes: choices.map((y) => y.n),
-  };
-}
-function shuffleInPlace(a) {
-  a.splice(0, a.length, ...shuffle(a));
-}
-let groups = {};
-function start(name, set) {
+function settings() {
   stop();
-  clearInterval(timer);
-  let j = modes.indexOf(name),
-    sec =
-      name == 'Full mock'
-        ? 1500
-        : name == 'Sectional test'
-          ? 300
-          : name == 'Rapid fire'
-            ? 60
-            : 0;
-  let a =
-    set ||
-    ([4, 5, 6, 9].includes(j)
-      ? D.filter(
-          (o) =>
-            has(o, 'context') &&
-            o.e.some((e) => new RegExp('\\b' + o.w + '\\b', 'i').test(e)),
-        )
-      : j == 10
-        ? [...cloze.matchAll(/\[(.*?)\]/g)].map((m) => by(m[1]))
-        : j == 13
-          ? past.map((x) => by(x[1]))
-          : j == 14
-            ? pool.filter((o) => o.w.length <= 10)
-            : j == 11
-              ? pool.filter((o) => o.s)
-              : [0, 1, 2, 3, 8, 12].includes(j)
-                ? D.filter((o) =>
-                    has(
-                      o,
-                      {
-                        0: 'syn',
-                        1: 'ant',
-                        2: 'one',
-                        3: 'idiom',
-                        8: 'spell',
-                        12: 'spell',
-                      }[j],
-                    ),
-                  )
-                : pool.filter((o) => relevant(o, P.exam)));
-  if (!a.length) return toast('No words to practise yet.');
-  let list = ([10, 13].includes(j) ? a : shuffle(a)).slice(
-    0,
-    name == 'Rapid fire' ? 100 : name == 'Full mock' ? 50 : 10,
+  playing = false;
+  modal(
+    'Settings',
+    `<div class="stack settings"><label>Display name<input name="name" maxlength="32" value="${esc(p.name)}" class="input" placeholder="Your name"></label>
+ ${[
+   ['goal', 'Daily goal', [5, 10, 15, 20, 50].map((v) => [v, v + ' words'])],
+   ['lang', 'Translation', ['English', 'Hindi', 'Urdu']],
+   [
+     'accent',
+     'Voice',
+     [
+       ['GB', 'British'],
+       ['US', 'American'],
+     ],
+   ],
+   [
+     'rate',
+     'Speech speed',
+     [
+       [0.7, 'Slow'],
+       [1, 'Normal'],
+       [1.3, 'Fast'],
+     ],
+   ],
+ ]
+   .map(
+     ([k, l, opts]) =>
+       '<div class="between">' + l + select(k, l, opts, p[k]) + '</div>',
+   )
+   .join('')}
+ <small>Voices depend on your device. Some phonetic guides omit stress. Translations can include other senses of the same word.</small>
+ <h3>Your data</h3><small>Progress stays in this browser. Keep a backup before changing devices.</small>
+ <div class="row wrap">${B('Export', 'export', 'download', 'outline')}${B('Import', 'import', 'upload', 'outline')}${B('Reset progress', 'reset', '', 'danger')}</div>
+ <input type="file" id="file" hidden accept="application/json,.json">
+ <a href="credits.txt" target="_blank" rel="noopener">Sources and licences</a>${B('Done', 'close', '', 'primary')}</div>`,
   );
-  quiz = {
-    name,
-    qs: list.map((o, i) =>
-      question(
-        o,
-        j == -1
-          ? has(o, 'spell')
-            ? 8
-            : has(o, 'one')
-              ? 2
-              : has(o, 'idiom')
-                ? 3
-                : name == 'Sectional test' && set?.every((v) => v.a)
-                  ? 1
-                  : name == 'Sectional test' && set?.every((v) => v.s)
-                    ? 0
-                    : o.a && i % 3 == 1
-                      ? 1
-                      : o.s && i % 3 == 2
-                        ? 0
-                        : -1
-          : j,
-      ),
-    ),
-    i: 0,
-    score: 0,
-    done: 0,
-    until: Date.now() + sec * 1000,
-    sec,
-    wrong: [],
-  };
-  page = 3;
-  chromeUI();
-  drawQuiz();
-  if (sec)
-    timer = setInterval(() => {
-      let s = Math.ceil((quiz.until - Date.now()) / 1000);
-      if (s <= 0) finish();
-      else if ($('#time')) $('#time').textContent = clock(s);
-    }, 250);
 }
-function drawQuiz() {
-  let q = quiz,
-    z = q.qs[q.i],
-    done = z.choice != null;
-  main.innerHTML = `<div class="wrap study"><div class="between">${B('End quiz', 'finish()', 'link', 'x')}<b>${q.name}</b><b id="time">${q.sec ? clock(Math.ceil((q.until - Date.now()) / 1000)) : q.score + ' correct'}</b></div>${track((100 * (q.i + 1)) / q.qs.length)}<div class="card pad"><div class="between small muted"><span>Question ${q.i + 1} of ${q.qs.length}</span>${pill(modes[z.j] || 'Meaning')}</div>${z.no ? '<p><a target="_blank" href="' + paper + '">SSC CGL Tier I · 25 July 2023 · Shift 1 · Q' + z.no + '</a></p>' : ''}<p class="reading">${esc(z.prompt)}</p>${z.word ? B(esc(cap(z.word)) + ' ' + I('volume-2'), 'say(' + z.o.id + ')', 'word pad') : ''}<div class="stack">${z.answers.map((a, i) => '<button class="option ' + (done ? (i == z.correct ? 'good' : i == z.choice ? 'bad' : '') : '') + '" onclick="' + (done ? 'speak(quiz.qs[quiz.i].answers[' + i + '])' : 'answer(' + i + ')') + '"><b>' + String.fromCharCode(65 + i) + '</b>　' + esc(a) + '</button>').join('')}</div>${done ? '<div id="feedback"><h3 class="pad">' + (z.choice == z.correct ? 'Correct!' : 'Answer · ' + esc(z.answers[z.correct])) + '</h3><p>' + esc(cap(z.o.w) + ' — ' + z.o.g) + '</p>' + B(q.i + 1 == q.qs.length ? 'See results' : 'Next question', 'nextQ()', 'btn primary pad') + '<details><summary>Explain every option</summary>' + z.notes.map((n, i) => '<p>' + String.fromCharCode(65 + i) + ' · ' + esc(n) + '</p>').join('') + '</details></div>' : ''}</div></div>`;
-  if (!done) scrollTo(0, 0);
-  else $('#feedback').scrollIntoView({ block: 'nearest' });
+function backup() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(
+    new Blob([JSON.stringify(p)], { type: 'application/json' }),
+  );
+  a.download = 'Wordora-' + day() + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
 }
-function answer(i) {
-  let q = quiz,
-    z = q.qs[q.i];
-  if (z.choice != null) return;
-  z.choice = i;
-  let ok = i == z.correct;
-  if (ok) q.score++;
-  else q.wrong.push(z.o);
-  q.done++;
-  record(z.o, ok, true);
-  drawQuiz();
+function confirmData(reset) {
+  modal(
+    reset ? 'Reset progress?' : 'Replace your Wordora data?',
+    `<p>${reset ? 'This clears learning records, activity and scheduled reviews. Your bookmarks, favourites, collections and settings will stay.' : 'Importing replaces your current progress, collections and preferences.'} Your original Lexora record is untouched.</p><div class="row wrap">${B('Export first', 'export', '', 'outline')}${B('Cancel', 'close', '', 'outline')}${B(reset ? 'Yes, reset progress' : 'Replace and import', reset ? 'confirm-reset' : 'confirm-import', '', 'danger')}</div>`,
+  );
 }
-function nextQ() {
-  if (++quiz.i >= quiz.qs.length) finish();
-  else drawQuiz();
+function focusMain() {
+  main.focus({ preventScroll: true });
+  scrollTo(0, 0);
 }
-function finish() {
-  clearInterval(timer);
-  let q = quiz,
-    n = q.sec && q.name != 'Rapid fire' ? q.qs.length : q.done;
-  if (q.done) {
-    P.history.unshift({ name: q.name, date: day(), score: q.score, n });
-    save();
+function toggleSave(o, btn) {
+  let t = edit(o);
+  t.bm = !t.bm;
+  save();
+  for (let b of document.querySelectorAll('[data-do="save:' + idx(o) + '"]')) {
+    b.classList.toggle('marked', t.bm);
+    b.title = t.bm ? 'Remove bookmark' : 'Bookmark';
+    b.setAttribute('aria-label', b.title);
   }
-  main.innerHTML =
-    '<div class="wrap study card">' +
-    heading(
-      q.name,
-      'You answered ' + q.done + (q.done == 1 ? ' question.' : ' questions.'),
-    ) +
-    '<h1>' +
-    q.score +
-    ' / ' +
-    n +
-    ' correct</h1><p>' +
-    q.wrong.length +
-    ' missed words added to revision.</p><div class="tools">' +
-    (q.wrong.length
-      ? B('Try missed words', "start('Weak words',quiz.wrong)", 'btn primary')
-      : '') +
-    B('More practice', 'go(3)') +
-    B('My progress', 'go(7)') +
-    '</div></div>';
+  if (!dlg.open && page() === 'my-words') matches();
+  if (!dlg.open && page() === 'home') {
+    let el = $('.summary');
+    el.outerHTML = summary();
+  }
 }
-function progress() {
-  let a = count(learned),
-    b = count(master),
-    t = total(),
-    percent = ((b / D.length) * 100).toFixed(2),
-    badges = [
-      ['First word', a > 0],
-      ['Daily goal', log().learn >= P.goal],
-      ['Three-day streak', streak() >= 3],
-      ['Ten correct', t.right >= 10],
-      ['First mastery', b > 0],
-    ],
-    scores = Object.entries(cats)
-      .map(([k, [n]]) => {
-        let ar = k == 'daily' ? daily : D.filter((o) => has(o, k)),
-          v = ar.reduce(
-            (x, o) => {
-              x.tries += stat(o).tries || 0;
-              x.right += stat(o).right || 0;
-              return x;
-            },
-            { tries: 0, right: 0 },
-          );
-        return { n, v, l: ar.filter(learned).length, size: ar.length };
-      })
-      .sort(
-        (a, b) => (b.v.right / b.v.tries || 0) - (a.v.right / a.v.tries || 0),
-      ),
-    tested = scores.filter((x) => x.v.tries),
-    best = Math.max(0, ...P.history.map((h) => h.score));
-  main.innerHTML =
-    '<div class="wrap">' +
-    heading(
-      'My progress',
-      'Level ' + lv() + ' · ' + P.xp + ' XP · ' + streak() + ' day streak',
-    ) +
-    '<div class="grid">' +
-    tile(
-      num(a) + ' learned',
-      num(D.length - a) + ' entries remaining',
-      'go(1)',
-      'book-open',
-      0,
-    ) +
-    tile(
-      num(b) + ' mastered',
-      percent + '% mastery · ' + count(due) + ' due',
-      'go(4)',
-      'trophy',
-      1,
-    ) +
-    tile(
-      accuracy(t) + ' accuracy',
-      t.tries + ' attempts · Best score ' + best,
-      'go(3)',
-      'target',
-      2,
-    ) +
-    '</div>' +
-    sec('Learning activity') +
-    '<div class="duo">' +
-    [7, 30]
-      .map((n) => {
-        let days = Array.from({ length: n }, (_, i) => day(i - n + 1)),
-          ar = days.map((d) => P.logs[d]?.learn || 0);
-        return (
-          '<div class="card"><h3>' +
-          ar.reduce((x, y) => x + y, 0) +
-          ' learned in ' +
-          n +
-          ' days</h3><div class="bars">' +
-          ar
-            .map(
-              (v, i) =>
-                '<div class="bar tiny" title="' +
-                fmt(days[i]) +
-                ' · ' +
-                v +
-                '">' +
-                (n == 7 ? v : '') +
-                '<div style="height:' +
-                (100 * v) / Math.max(...ar, 1) +
-                'px"></div>' +
-                (n == 7 ? days[i].slice(-2) : '') +
-                '</div>',
-            )
-            .join('') +
-          '</div><small>' +
-          fmt(days[0]) +
-          ' – Today</small></div>'
-        );
-      })
-      .join('') +
-    '</div>' +
-    sec('Achievements') +
-    '<div class="tools">' +
-    badges
-      .map(
-        ([n, on]) =>
-          '<span class="pill" style="opacity:' +
-          (on ? 1 : 0.65) +
-          '">' +
-          I(on ? 'award' : 'minus', 16) +
-          n +
-          (on ? '' : ' · Locked') +
-          '</span>',
-      )
-      .join('') +
-    '</div>' +
-    sec('Category performance') +
-    (tested.length > 1
-      ? '<p>Strongest · ' +
-        tested[0].n +
-        '　 Focus next · ' +
-        tested.at(-1).n +
-        '</p>'
-      : '<p>Answer questions across two topics to compare strengths.</p>') +
-    '<div class="card stack">' +
-    scores
-      .map(
-        ({ n, v, l, size }) =>
-          '<div><div class="between small"><b>' +
-          n +
-          '</b><span>' +
-          l +
-          ' / ' +
-          size +
-          ' learned · ' +
-          accuracy(v) +
-          '</span></div>' +
-          track((l / size) * 100) +
-          '</div>',
-      )
-      .join('') +
-    '</div></div>';
-}
-document.addEventListener('keydown', (e) => {
-  if (dlg.open || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName))
+function act(target) {
+  if (
+    !ready &&
+    ![
+      'theme',
+      'goal',
+      'settings',
+      'close',
+      'sound',
+      'word',
+      'say',
+      'save',
+      'fav',
+      'known',
+      'collections',
+      'membership',
+      'export',
+      'import',
+      'reset',
+      'confirm-reset',
+      'confirm-import',
+    ].includes(target.dataset.do.split(':')[0])
+  ) {
+    pending = target.dataset.do;
+    notify('Opening the complete library…');
     return;
-  if (e.key == '/') {
-    e.preventDefault();
-    $('#query').focus();
   }
-  if ([2, 8].includes(page)) {
-    if (e.key == 'ArrowRight') move(1);
-    if (e.key == 'ArrowLeft') move(-1);
-    if (e.key == 'Escape') {
-      focusMode = false;
-      chromeUI();
+  const [key, a, k, j] = target.dataset.do.split(':'),
+    o = words[a];
+  switch (key) {
+    case 'theme':
+      p.dark = !p.dark;
+      save();
+      shell();
+      $('[data-do="theme"]').focus();
+      break;
+    case 'settings':
+    case 'goal':
+      settings();
+      if (key === 'goal') $('select[name=goal]').focus();
+      break;
+    case 'close':
+      dlg.close();
+      break;
+    case 'go':
+      if (dlg.open) dlg.close();
+      go(a);
+      break;
+    case 'save':
+      toggleSave(o, target);
+      break;
+    case 'fav':
+      edit(active).fav = !stat(active).fav;
+      save();
+      details(active);
+      break;
+    case 'word':
+      details(o);
+      break;
+    case 'sound':
+    case 'say':
+    case 'read':
+      if (playing) {
+        playing = false;
+        flash();
+      }
+      speak(
+        key === 'read' ? articles[a][4] : k === 'e' ? o.e[j] : o[k || 'w'],
+        p,
+        audioFail,
+        null,
+        k === 'h' ? 'hi-IN' : k === 'u' ? 'ur-PK' : undefined,
+      );
+      break;
+    case 'collections':
+      listForm(active);
+      break;
+    case 'membership': {
+      let l = p.lists[a],
+        w = active.w;
+      l.ids = l.ids.includes(w) ? l.ids.filter((x) => x !== w) : [...l.ids, w];
+      save();
+      listForm(active);
+      break;
     }
+    case 'new':
+      active = null;
+      listForm(null);
+      break;
+    case 'known':
+      record(p, active, 5, 'known');
+      save();
+      details(active);
+      break;
+    case 'single':
+      start([active]);
+      break;
+    case 'topic':
+      sourcePage = 'explore';
+      filter = { topic: a };
+      shown = 24;
+      go('explore');
+      break;
+    case 'clear':
+      filter = {};
+      shown = 24;
+      library();
+      $('#search').focus();
+      break;
+    case 'more': {
+      let n = shown;
+      shown += 24;
+      matches();
+      $('#grid').children[n].querySelector('button').focus();
+      break;
+    }
+    case 'resume':
+      start(queue(), false, true);
+      break;
+    case 'audio':
+      start(queue(), true);
+      break;
+    case 'weak':
+      start(words.filter((o) => stat(o).weak));
+      break;
+    case 'review':
+      start(due());
+      break;
+    case 'random':
+      start(shuffle(pool().filter((o) => !stat(o).learn)).slice(0, 10));
+      break;
+    case 'study-results':
+    case 'audio-results':
+      start(results.slice(0, 50), key === 'audio-results');
+      break;
+    case 'quiz-results':
+      begin(-1, results);
+      break;
+    case 'focus':
+      document.body.classList.toggle('focus');
+      flash();
+      $('[data-do="focus"]').focus();
+      break;
+    case 'exit':
+      session = quiz = null;
+      render();
+      break;
+    case 'prev':
+      move(-1);
+      break;
+    case 'next':
+      move(1);
+      break;
+    case 'reveal':
+      session.seen = true;
+      flash();
+      $('.definition').setAttribute('tabindex', '-1');
+      $('.definition').focus();
+      break;
+    case 'play':
+      play();
+      break;
+    case 'rate':
+      record(p, session.a[session.i], +a, 'card');
+      save();
+      move(1);
+      break;
+    case 'quick':
+      begin(-1);
+      break;
+    case 'mode':
+      begin(modes[a][2]);
+      break;
+    case 'challenge':
+      if (p.challengeDate !== day() || !Array.isArray(p.challengeNames)) {
+        p.challengeNames = shuffle(pool())
+          .slice(0, 10)
+          .map((o) => o.w);
+        p.challengeDate = day();
+        save();
+      }
+      begin(-1, p.challengeNames.map(by).filter(Boolean), 10);
+      break;
+    case 'passage':
+      begin(4, Object.keys(articles[a][5]).map(by));
+      break;
+    case 'answer':
+      answer(+a);
+      break;
+    case 'advance':
+      quiz.i++;
+      draw();
+      focusMain();
+      break;
+    case 'missed':
+      start(quiz.wrong);
+      break;
+    case 'export':
+      backup();
+      break;
+    case 'import':
+      $('#file').click();
+      break;
+    case 'reset':
+      confirmData(true);
+      break;
+    case 'confirm-reset': {
+      const next = fresh();
+      for (const [id, t] of Object.entries(p.words))
+        if (t.bm || t.fav) next.words[id] = { bm: !!t.bm, fav: !!t.fav };
+      Object.assign(p, {
+        words: next.words,
+        logs: {},
+        history: [],
+        xp: 0,
+        session: [],
+        start: day(),
+      });
+      save();
+      session = quiz = null;
+      dlg.close();
+      go('home');
+      break;
+    }
+    case 'confirm-import':
+      p = restore;
+      save();
+      session = quiz = null;
+      dlg.close();
+      go('home');
+      break;
+  }
+}
+document.addEventListener('click', (e) => {
+  const current = e.target.closest('nav a[aria-current]');
+  if (current && (session || quiz)) {
+    session = quiz = null;
+    render();
+    return;
+  }
+  if (e.target.closest('.skip')) {
+    e.preventDefault();
+    main.focus();
+    return;
+  }
+  const b = e.target.closest('button[data-do]');
+  if (b) act(b);
+});
+document.addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (e.target.id !== 'newList') return;
+  const name = e.target.querySelector('input').value.trim();
+  if (
+    !name ||
+    p.lists.some((l) => l.name.toLowerCase() === name.toLowerCase())
+  ) {
+    $('#dialog-status').textContent = 'Enter a unique collection name.';
+    return;
+  }
+  p.lists.push({ name, ids: active ? [active.w] : [] });
+  save();
+  if (active) listForm(active);
+  else {
+    filter = {};
+    dlg.close();
+    library();
+    notify('Collection created. Open a word to add it.');
   }
 });
-fetch('data.json')
-  .then((r) => r.json())
-  .then((data) => {
-    D = data;
-    D.forEach((o, i) => {
-      o.id = i;
-      o.search = [o.w, o.g, o.h, o.u, o.r, o.s, o.a, o.f]
-        .join(' ')
-        .toLowerCase();
-      (groups[o.p] ??= []).push(o);
-    });
-    pool = D.filter(
-      (o) =>
-        /^[a-z]+$/.test(o.w) &&
-        o.w.length > 3 &&
-        !has(o, 'root') &&
-        o.g.length < 135,
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'search') {
+    filter.q = e.target.value;
+    shown = 24;
+    matches();
+  }
+});
+document.addEventListener('change', async (e) => {
+  const el = e.target,
+    v = el.value,
+    n = el.name;
+  if (el.id === 'file') {
+    const f = el.files[0];
+    if (!f) return;
+    try {
+      restore = parse(await f.text());
+      confirmData(false);
+    } catch {
+      if ($('#dialog-status'))
+        $('#dialog-status').textContent =
+          'Choose a valid Wordora backup. Your data is unchanged.';
+    }
+    return;
+  }
+  if (n === 'language') {
+    p.lang = v;
+    save();
+    details(active);
+    return;
+  }
+  if (el.closest('dialog')) {
+    if (n) p[n] = ['goal', 'rate'].includes(n) ? +v : v.trim();
+    save();
+    return;
+  }
+  if (n) {
+    filter[n] = v;
+    shown = 24;
+    matches();
+  }
+});
+dlg.addEventListener('close', () => {
+  stop();
+  playing = false;
+  if (!map) return;
+  if (page() === 'home') home();
+  if (['explore', 'my-words'].includes(page())) {
+    if (page() === 'my-words') library();
+    else matches();
+  }
+  if (page() === 'learn' && session) flash();
+  const el = document.querySelector('[data-do="word:' + active?.index + '"]');
+  if (el && document.activeElement === document.body)
+    el.focus({ preventScroll: true });
+});
+window.addEventListener('hashchange', () => {
+  pending = null;
+  if (page() !== 'learn') session = null;
+  if (page() !== 'practice') quiz = null;
+  render();
+});
+document.addEventListener('keydown', (e) => {
+  if (
+    dlg.open ||
+    ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) ||
+    e.metaKey ||
+    e.altKey ||
+    e.ctrlKey
+  )
+    return;
+  if (e.key === '/' && $('#search')) {
+    e.preventDefault();
+    $('#search').focus();
+  }
+  if (page() === 'learn' && session) {
+    if (e.key === 'ArrowLeft') move(-1);
+    if (e.key === 'ArrowRight') move(1);
+    if (e.key === ' ' && e.target.tagName !== 'BUTTON' && !session.seen) {
+      e.preventDefault();
+      $('[data-do=reveal]').click();
+    }
+    if (!e.repeat && session.seen && !session.audio && /^[1-4]$/.test(e.key))
+      $('[data-do="rate:' + (+e.key + 1) + '"]').click();
+  }
+  if (page() === 'practice' && quiz && /^[1-4]$/.test(e.key))
+    answer(+e.key - 1);
+});
+async function dictionary() {
+  if (typeof Worker !== 'undefined') {
+    try {
+      return await new Promise((resolve, reject) => {
+        const worker = new Worker('./dictionary.worker.js', { type: 'module' }),
+          rows = [];
+        worker.onerror = (e) => {
+          e.preventDefault();
+          worker.terminate();
+          reject(Error('Worker unavailable'));
+        };
+        worker.onmessage = ({ data }) => {
+          if (Array.isArray(data)) {
+            rows.push(...data);
+            return;
+          }
+          worker.terminate();
+          if (data?.error) reject(Error(data.error));
+          else resolve(rows);
+        };
+      });
+    } catch {
+      /* Older browsers can still use the main-thread loader. */
+    }
+  }
+  const r = await fetch('./data.json');
+  if (!r.ok) throw Error('Library unavailable');
+  return r.json();
+}
+async function init() {
+  try {
+    p = load(localStorage);
+  } catch {
+    p = fresh();
+    blocked = true;
+    notify('Saved data could not be read. The original record is protected.');
+  }
+  if (!localTheme()) p.dark = matchMedia('(prefers-color-scheme:dark)').matches;
+  let early =
+    page() === 'home' &&
+    (!p.start ||
+      Math.round((Date.parse(day()) - Date.parse(p.start)) / 86400000) <
+        highlights.length);
+  if (early) {
+    words = seed;
+    ({ map, sets } = catalog(seed));
+    picks.forEach(
+      (items, j) => (sets[j] = items.map((w) => ({ w, id: '#' + w }))),
     );
-    getDaily();
-    go(0);
-    if ('serviceWorker' in navigator)
-      navigator.serviceWorker.register('sw.js').catch(() => {});
-  })
-  .catch((e) => {
-    main.textContent = 'Unable to open library. ' + e.message;
-    console.error(e);
+    words.forEach((o, i) => (o.index = i));
+    render();
+  }
+  if (early && !document.hidden)
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
+  const full = await dictionary();
+  ({ map, sets } = await indexAsync(full));
+  words = full;
+  groups = Object.create(null);
+  words.forEach((o, i) => {
+    o.index = i;
+    (groups[o.p] ??= []).push(o);
   });
+  ready = true;
+  save();
+  if (active) active = by(active.w);
+  if (!early || page() !== 'home' || !$('.feature')) render();
+  else {
+    for (const b of document.querySelectorAll('[data-do]')) {
+      let [k, i, ...rest] = b.dataset.do.split(':');
+      if (['word', 'sound', 'say', 'save'].includes(k) && seed[i])
+        b.dataset.do = [k, idx(by(seed[i].w)), ...rest].join(':');
+    }
+    if (pending) {
+      $('#notice').textContent = '';
+      act({ dataset: { do: pending } });
+    }
+  }
+  if ('serviceWorker' in navigator)
+    navigator.serviceWorker
+      .register('./sw.js')
+      .catch(() => notify('Offline storage unavailable in this browser.'));
+}
+function localTheme() {
+  try {
+    return localStorage.getItem(key) || localStorage.getItem('lexora');
+  } catch {
+    return false;
+  }
+}
+init().catch((e) => {
+  console.error(e);
+  main.innerHTML =
+    '<h1>Couldn’t open the library</h1><p>Reconnect and reload the page. Your saved progress is untouched.</p><a href="./">Try again</a>';
+});
